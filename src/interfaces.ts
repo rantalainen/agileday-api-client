@@ -2,15 +2,13 @@ import { ApiConfig } from './api';
 import CacheableLookup from 'cacheable-lookup';
 import https from 'https';
 
-export interface IAgiledayApiClientOptions {
+export interface AgiledayApiClientOptions {
   /** A bearer token is a token that you provide when making API calls */
   bearerToken: string;
 }
 
-export interface IAgiledayApiClientConfig extends ApiConfig<any> {
-  /**
-   * API base url. Varies by customer.
-   */
+export interface AgiledayApiClientConfig extends ApiConfig<any> {
+  /** API base url. Varies by customer */
   baseURL: string;
   /** Request timeout in milliseconds, defaults to 120000 (120 secs) */
   timeout?: number;

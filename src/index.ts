@@ -1,11 +1,9 @@
-import { Api, ApiConfig } from './api';
-import { AxiosRequestConfig } from 'axios';
 import { HttpsAgent } from 'agentkeepalive';
-import { IAgiledayApiClientConfig, IAgiledayApiClientOptions } from './interfaces';
-import { FileBuffer } from './file-buffer';
-import https from 'https';
+import { AxiosRequestConfig } from 'axios';
 import CacheableLookup from 'cacheable-lookup';
-import FormData from 'form-data';
+import https from 'https';
+import { Api, ApiConfig } from './api';
+import { AgiledayApiClientConfig, AgiledayApiClientOptions } from './interfaces';
 
 // DNS cache to prevent ENOTFOUND and other such issues
 const dnsCache = new CacheableLookup();
@@ -22,16 +20,20 @@ const httpsAgent = new HttpsAgent({
 });
 
 export class AgiledayApiClient {
-  options: IAgiledayApiClientOptions;
-  config: Omit<IAgiledayApiClientConfig, 'keepAliveAgent' | 'dnsCache'>;
+  options: AgiledayApiClientOptions;
+  config: Omit<AgiledayApiClientConfig, 'keepAliveAgent' | 'dnsCache'>;
   readonly api: AgiledayApiClientInstance;
 
-  constructor(options: IAgiledayApiClientOptions, config: IAgiledayApiClientConfig) {
+  constructor(options: AgiledayApiClientOptions, config: AgiledayApiClientConfig) {
     // Set default config
     config.timeout = config.timeout || 120000;
 
     if (!options.bearerToken) {
       throw new Error('Agileday error: Missing options.bearerToken');
+    }
+
+    if (!config.baseURL) {
+      throw new Error('Agileday error: Missing config.baseURL');
     }
 
     // If axios config httpsAgent is not set
@@ -99,29 +101,6 @@ export class AgiledayApiClient {
 class AgiledayApiClientInstance extends Api<any> {
   constructor(config?: ApiConfig<any>) {
     super(config);
-  }
-
-  // Override createFormData because FormData needs to be imported manually
-  protected createFormData(input: Record<string, unknown>): any {
-    return Object.keys(input || {}).reduce((formData, key) => {
-      const property = input[key];
-      const propertyContent: any[] = property instanceof Array ? property : [property];
-
-      for (const formItem of propertyContent) {
-        const isFileType = formItem instanceof FileBuffer;
-
-        if (isFileType) {
-          formData.append(key, formItem.buffer, {
-            filename: formItem.name,
-            contentType: formItem.type
-          });
-        } else {
-          formData.append(key, this.stringifyFormItem(formItem));
-        }
-      }
-
-      return formData;
-    }, new FormData());
   }
 
   helpers = {};

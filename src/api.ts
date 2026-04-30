@@ -1,5 +1,6 @@
 /* eslint-disable */
 /* tslint:disable */
+// @ts-nocheck
 /*
  * ---------------------------------------------------------------
  * ## THIS FILE WAS GENERATED VIA SWAGGER-TYPESCRIPT-API        ##
@@ -10,6 +11,133 @@
  */
 
 type UtilRequiredKeys<T, K extends keyof T> = Omit<T, K> & Required<Pick<T, K>>;
+
+/** The type of authority recognizing this holiday */
+export enum HolidayAuthority {
+  Federal = "federal",
+  National = "national",
+  Bank = "bank",
+  Provincial = "provincial",
+  State = "state",
+  Observance = "observance",
+  Regional = "regional",
+  Municipal = "municipal",
+  Company = "company",
+}
+
+/** Timesheet status */
+export enum TimecardStatus {
+  NEW = "NEW",
+  SAVED = "SAVED",
+  SUBMITTED = "SUBMITTED",
+  CHANGE_REQUESTED = "CHANGE_REQUESTED",
+  APPROVED = "APPROVED",
+}
+
+/**
+ * Permission level for time reporting. These permissions control who can report time to projects.
+ *
+ * **ANYONE**: Any employee can report time to the project, regardless of contract status. Employee date restrictions (start/end dates) still apply.
+ *
+ * **ONLY_CONTRACTED**: Only employees who have an active contract (reservation) with the project can report time. Employee date restrictions still apply.
+ *
+ * **ONLY_CONTRACTED_WITH_ALLOCATION**: Only contracted employees can report time, and only within their allocation period (reservation start/end dates). Employee date restrictions also apply. The effective reporting window is the intersection of employee dates and allocation dates.
+ *
+ * **NO_ONE**: No one can report time to the project, regardless of contract status or other permissions.
+ *
+ * **Permission Resolution Order:**
+ * 1. Project-level override (if set on the project) - highest priority
+ * 2. Role-specific permission (if employee has matching accessRole)
+ * 3. Global permission (accessRole = null) - lowest priority
+ *
+ * **Additional Restrictions (always enforced):**
+ * - Disabled employees cannot report time
+ * - Cannot report time before employee start date
+ * - Cannot report time after employee end date
+ * - For EXTERNAL/INTERNAL projects: Cannot report to projects in STAGING or FINISHED stage
+ *
+ * **Administrator Bypass:**
+ * Users with hr_admin role bypass all permission checks and can report time regardless of restrictions.
+ */
+export enum TimeReportingPermissionEnum {
+  ANYONE = "ANYONE",
+  ONLY_CONTRACTED = "ONLY_CONTRACTED",
+  ONLY_CONTRACTED_WITH_ALLOCATION = "ONLY_CONTRACTED_WITH_ALLOCATION",
+  NO_ONE = "NO_ONE",
+}
+
+/** The default state of the time card when the time card is empty */
+export enum EmptyTimeCardDefaultState {
+  ContractedProjects = "contractedProjects",
+  Empty = "empty",
+}
+
+/** The work type of the opening */
+export enum WorkTypeEnum {
+  HYBRID = "HYBRID",
+  OFFSITE = "OFFSITE",
+  ONSITE = "ONSITE",
+}
+
+/**
+ * The type of organizational entity that a managerial position can target.
+ * Determines where this position can be assigned.
+ */
+export enum ManagerialPositionOfEnum {
+  BusinessUnit = "businessUnit",
+  Company = "company",
+  Team = "team",
+  Project = "project",
+  Opportunity = "opportunity",
+  Employee = "employee",
+}
+
+/** Color of the label for UI display */
+export enum LabelColor {
+  GREEN = "GREEN",
+  BLUE = "BLUE",
+  PINK = "PINK",
+  PURPLE = "PURPLE",
+  ORANGE = "ORANGE",
+  RED = "RED",
+  GREY = "GREY",
+}
+
+/** Type of label - global labels are visible to all users, staffing labels are visible only to admin-level roles */
+export enum LabelType {
+  Global = "global",
+  Staffing = "staffing",
+}
+
+/** Company type */
+export enum CompanyType {
+  SUBSIDIARY = "SUBSIDIARY",
+  AFFILIATE = "AFFILIATE",
+  MAIN = "MAIN",
+  PARTNER = "PARTNER",
+}
+
+/** The allocation mode of the opening */
+export enum AllocationModeEnum {
+  Allocation1 = "allocation",
+  Hours = "hours",
+  Workdays = "workdays",
+}
+
+/** The interval to freeze the time card (month or week) */
+export enum FreezeInterval {
+  Month = "month",
+  Week = "week",
+}
+
+/** These only apply to partner companies and subcontractors. Difference Between visibility options HIDDEN: The opening is hidden from partner companies and subcontractors. ALL: The opening is visible to all companies and subcontractors. PARTNER: The opening is visible to all partner companies. SELECTED_PARTNER: The opening is visible to selected partner companies. Look reservationVisibleCompanies. SUBCONTRACTOR: The opening is visible to all subcontractors which are not in partner companies. */
+export enum SubcontractorVisibility {
+  HIDDEN = "HIDDEN",
+  ALL = "ALL",
+  PARTNER = "PARTNER",
+  SELECTED_PARTNER = "SELECTED_PARTNER",
+  SUBCONTRACTOR = "SUBCONTRACTOR",
+}
 
 export interface VisaInfo {
   /** The category of visa held (Business, Work, Dependent, etc.) */
@@ -329,7 +457,13 @@ export interface AbsenceCreateData {
     idField?: string;
     overwrite?: boolean;
     ignoreMissing?: boolean;
-    relationship?: "businessUnit" | "company" | "customer" | "manager" | "parentTeam" | "label";
+    relationship?:
+      | "businessUnit"
+      | "company"
+      | "customer"
+      | "manager"
+      | "parentTeam"
+      | "label";
   }[];
 }
 
@@ -613,15 +747,6 @@ export interface AllocationUpdateRequest {
   }[];
 }
 
-/** These only apply to partner companies and subcontractors. Difference Between visibility options HIDDEN: The opening is hidden from partner companies and subcontractors. ALL: The opening is visible to all companies and subcontractors. PARTNER: The opening is visible to all partner companies. SELECTED_PARTNER: The opening is visible to selected partner companies. Look reservationVisibleCompanies. SUBCONTRACTOR: The opening is visible to all subcontractors which are not in partner companies. */
-export enum SubcontractorVisibility {
-  HIDDEN = "HIDDEN",
-  ALL = "ALL",
-  PARTNER = "PARTNER",
-  SELECTED_PARTNER = "SELECTED_PARTNER",
-  SUBCONTRACTOR = "SUBCONTRACTOR",
-}
-
 export interface AllocationRequestV2 {
   /**
    * The ID of the reservation (opening) to allocate. This is the same as the opening ID.
@@ -800,7 +925,7 @@ export interface AllocationInterval {
   weightedHours?: number;
 }
 
-export interface Allocation {
+export interface Allocation1 {
   /** Customer name */
   customerName?: string;
   /** Project type */
@@ -1714,7 +1839,14 @@ export interface RequirementSkillConnection {
 export interface HrCustomField {
   name: string;
   description?: string | null;
-  fieldType: "short-text" | "long-text" | "number" | "date" | "boolean" | "single-select" | "multi-select";
+  fieldType:
+    | "short-text"
+    | "long-text"
+    | "number"
+    | "date"
+    | "boolean"
+    | "single-select"
+    | "multi-select";
   options?: string[];
   value?: string | number | boolean | string[] | null;
 }
@@ -1772,12 +1904,6 @@ export interface FlexSummary {
   }[];
 }
 
-/** The interval to freeze the time card (month or week) */
-export enum FreezeInterval {
-  Month = "month",
-  Week = "week",
-}
-
 export interface FullTimecardsResponse {
   /**
    * Timecard ID
@@ -1826,20 +1952,19 @@ export interface FullTimecardsResponse {
 }
 
 /** A comparison expression using a filter operator */
-export type BackendComparisonExp = Record<string, string | number | boolean | (string | number)[]>;
+export type BackendComparisonExp = Record<
+  string,
+  string | number | boolean | (string | number)[]
+>;
 
 /**
  * A boolean expression for filtering
  * @example {"name":{"contains":"John"},"age":{"greater_than":25},"_and":[{"department":{"equals":"Engineering"}},{"skills":{"contains":"Go"}}],"_or":[{"title":{"equals":"Senior Developer"}},{"level":{"greater_than_equal":5}}]}
  */
-export type BackendBoolExp = Record<string, BackendComparisonExp | BackendBoolExp | BackendBoolExp[]>;
-
-/** The allocation mode of the opening */
-export enum AllocationModeEnum {
-  Allocation = "allocation",
-  Hours = "hours",
-  Workdays = "workdays",
-}
+export type BackendBoolExp = Record<
+  string,
+  BackendComparisonExp | BackendBoolExp | BackendBoolExp[]
+>;
 
 export interface TimeEntryResponse {
   /**
@@ -1868,7 +1993,13 @@ export interface TimeEntryResponse {
   /** Description for the time entry */
   description?: string;
   /** Status of the time entry */
-  status?: "NEW" | "SAVED" | "CHANGE_REQUESTED" | "SUBMITTED" | "APPROVED" | "DELETED";
+  status?:
+    | "NEW"
+    | "SAVED"
+    | "CHANGE_REQUESTED"
+    | "SUBMITTED"
+    | "APPROVED"
+    | "DELETED";
   /** Customer name */
   customerName?: string;
   /** Customer external id */
@@ -1933,7 +2064,13 @@ export interface TimeEntryPatchResponse {
   /** Inserted minutes */
   minutes?: number;
   /** Status of the time entry */
-  status?: "NEW" | "SUBMITTED" | "SAVED" | "CHANGE_REQUESTED" | "APPROVED" | "DELETED";
+  status?:
+    | "NEW"
+    | "SUBMITTED"
+    | "SAVED"
+    | "CHANGE_REQUESTED"
+    | "APPROVED"
+    | "DELETED";
   /**
    * Project id
    * @format uuid
@@ -2076,14 +2213,6 @@ export interface CompanyCreate {
   })[];
 }
 
-/** Company type */
-export enum CompanyType {
-  SUBSIDIARY = "SUBSIDIARY",
-  AFFILIATE = "AFFILIATE",
-  MAIN = "MAIN",
-  PARTNER = "PARTNER",
-}
-
 export interface CompanyV2 {
   /**
    * Company ID
@@ -2126,7 +2255,7 @@ export interface CompanyV2 {
     externalId?: string | null;
     /** Parent company name */
     name?: string;
-  };
+  } | null;
 }
 
 export interface CompanyCreateRequestV2 {
@@ -3455,7 +3584,14 @@ export interface HRCustomField {
   id: string;
   name: string;
   description?: string | null;
-  fieldType: "short-text" | "long-text" | "number" | "date" | "boolean" | "single-select" | "multi-select";
+  fieldType:
+    | "short-text"
+    | "long-text"
+    | "number"
+    | "date"
+    | "boolean"
+    | "single-select"
+    | "multi-select";
   category:
     | "personal-data.basic-details"
     | "personal-data.address"
@@ -3474,7 +3610,14 @@ export interface HRCustomField {
 export interface HRCustomFieldCreate {
   name: string;
   description?: string | null;
-  fieldType: "short-text" | "long-text" | "number" | "date" | "boolean" | "single-select" | "multi-select";
+  fieldType:
+    | "short-text"
+    | "long-text"
+    | "number"
+    | "date"
+    | "boolean"
+    | "single-select"
+    | "multi-select";
   category:
     | "personal-data.basic-details"
     | "personal-data.address"
@@ -3489,7 +3632,14 @@ export interface HRCustomFieldCreate {
 export interface HRCustomFieldUpdate {
   name: string;
   description?: string | null;
-  fieldType: "short-text" | "long-text" | "number" | "date" | "boolean" | "single-select" | "multi-select";
+  fieldType:
+    | "short-text"
+    | "long-text"
+    | "number"
+    | "date"
+    | "boolean"
+    | "single-select"
+    | "multi-select";
   category:
     | "personal-data.basic-details"
     | "personal-data.address"
@@ -3594,23 +3744,6 @@ export type InvestmentResponse = InvestmentBase & {
   updatedAt: string;
 };
 
-/** Type of label - global labels are visible to all users, staffing labels are visible only to admin-level roles */
-export enum LabelType {
-  Global = "global",
-  Staffing = "staffing",
-}
-
-/** Color of the label for UI display */
-export enum LabelColor {
-  GREEN = "GREEN",
-  BLUE = "BLUE",
-  PINK = "PINK",
-  PURPLE = "PURPLE",
-  ORANGE = "ORANGE",
-  RED = "RED",
-  GREY = "GREY",
-}
-
 export interface LabelRequestBase {
   /**
    * Display name of the label
@@ -3643,19 +3776,6 @@ export type UpdateLabelRequest = LabelRequestBase & {
    */
   id: string;
 };
-
-/**
- * The type of organizational entity that a managerial position can target.
- * Determines where this position can be assigned.
- */
-export enum ManagerialPositionOfEnum {
-  BusinessUnit = "businessUnit",
-  Company = "company",
-  Team = "team",
-  Project = "project",
-  Opportunity = "opportunity",
-  Employee = "employee",
-}
 
 /** Represents a managerial position with all its properties. */
 export interface ManagerialPositionResponse {
@@ -3749,9 +3869,18 @@ export interface OAuthClient {
   /** List of allowed redirect URIs */
   redirect_uris: string[];
   /** Minimum role required to authenticate with this client */
-  minimum_access_role: "employee" | "hr_admin" | "administrator" | "agileday_admin";
+  minimum_access_role:
+    | "employee"
+    | "hr_admin"
+    | "administrator"
+    | "agileday_admin";
   /** Maximum role tokens can have (for scoping down permissions) */
-  maximum_access_role?: "employee" | "hr_admin" | "administrator" | "agileday_admin" | null;
+  maximum_access_role?:
+    | "employee"
+    | "hr_admin"
+    | "administrator"
+    | "agileday_admin"
+    | null;
   /** List of allowed MCP tool names (null = all tools allowed) */
   allowed_tools?: string[] | null;
   /** How long access tokens are valid in seconds (default 3600 = 1 hour) */
@@ -3759,7 +3888,10 @@ export interface OAuthClient {
   /** How long refresh tokens are valid in seconds (default 2592000 = 30 days) */
   refresh_token_validity_seconds?: number;
   /** How the client authenticates at the token endpoint. "none" for public clients using PKCE only. */
-  token_endpoint_auth_method?: "none" | "client_secret_basic" | "client_secret_post";
+  token_endpoint_auth_method?:
+    | "none"
+    | "client_secret_basic"
+    | "client_secret_post";
   /** Whether MCP access is enabled for this client */
   mcp_enabled: boolean;
   /** Whether the client is active */
@@ -3808,9 +3940,17 @@ export interface OAuthClientCreateRequest {
    * Minimum role required to authenticate with this client
    * @default "employee"
    */
-  minimum_access_role?: "employee" | "hr_admin" | "administrator" | "agileday_admin";
+  minimum_access_role?:
+    | "employee"
+    | "hr_admin"
+    | "administrator"
+    | "agileday_admin";
   /** Maximum role tokens can have (for scoping down permissions) */
-  maximum_access_role?: "employee" | "hr_admin" | "administrator" | "agileday_admin";
+  maximum_access_role?:
+    | "employee"
+    | "hr_admin"
+    | "administrator"
+    | "agileday_admin";
   /** List of allowed MCP tool names (empty = all tools allowed) */
   allowed_tools?: string[];
   /**
@@ -3829,7 +3969,10 @@ export interface OAuthClientCreateRequest {
    * How the client authenticates at the token endpoint. "none" for public clients using PKCE only.
    * @default "client_secret_basic"
    */
-  token_endpoint_auth_method?: "none" | "client_secret_basic" | "client_secret_post";
+  token_endpoint_auth_method?:
+    | "none"
+    | "client_secret_basic"
+    | "client_secret_post";
   /** Whether MCP access is enabled for this client (default true) */
   mcp_enabled?: boolean;
 }
@@ -3849,9 +3992,17 @@ export interface OAuthClientUpdateRequest {
   /** List of allowed redirect URIs for this client */
   redirect_uris?: string[];
   /** Minimum role required to authenticate with this client */
-  minimum_access_role?: "employee" | "hr_admin" | "administrator" | "agileday_admin";
+  minimum_access_role?:
+    | "employee"
+    | "hr_admin"
+    | "administrator"
+    | "agileday_admin";
   /** Maximum role tokens can have (for scoping down permissions) */
-  maximum_access_role?: "employee" | "hr_admin" | "administrator" | "agileday_admin";
+  maximum_access_role?:
+    | "employee"
+    | "hr_admin"
+    | "administrator"
+    | "agileday_admin";
   /** List of allowed / tool names (empty = all tools allowed) */
   allowed_tools?: string[];
   /**
@@ -3867,7 +4018,10 @@ export interface OAuthClientUpdateRequest {
    */
   refresh_token_validity_seconds?: number;
   /** How the client authenticates at the token endpoint. "none" for public clients using PKCE only. */
-  token_endpoint_auth_method?: "none" | "client_secret_basic" | "client_secret_post";
+  token_endpoint_auth_method?:
+    | "none"
+    | "client_secret_basic"
+    | "client_secret_post";
   /** Whether MCP access is enabled for this client */
   mcp_enabled?: boolean;
   /** Whether the client is active */
@@ -3891,9 +4045,18 @@ export interface OAuthSettings {
   /** MCP tools available to dynamically registered clients (null = all tools) */
   dynamic_client_allowed_tools?: string[] | null;
   /** Minimum role required to authenticate with dynamic clients */
-  dynamic_client_minimum_role: "employee" | "hr_admin" | "administrator" | "agileday_admin";
+  dynamic_client_minimum_role:
+    | "employee"
+    | "hr_admin"
+    | "administrator"
+    | "agileday_admin";
   /** Maximum role tokens can have for dynamic clients (null = user actual role) */
-  dynamic_client_maximum_role?: "employee" | "hr_admin" | "administrator" | "agileday_admin" | null;
+  dynamic_client_maximum_role?:
+    | "employee"
+    | "hr_admin"
+    | "administrator"
+    | "agileday_admin"
+    | null;
   /** Access token validity for dynamic clients in seconds (default 600 = 10 minutes) */
   dynamic_client_access_token_validity_seconds: number;
   /** Refresh token validity for dynamic clients in seconds (default 28800 = 8 hours) */
@@ -3912,9 +4075,18 @@ export interface OAuthSettingsUpdateRequest {
   /** MCP tools available to dynamically registered clients (null = all tools) */
   dynamic_client_allowed_tools?: string[] | null;
   /** Minimum role required to authenticate with dynamic clients */
-  dynamic_client_minimum_role?: "employee" | "hr_admin" | "administrator" | "agileday_admin";
+  dynamic_client_minimum_role?:
+    | "employee"
+    | "hr_admin"
+    | "administrator"
+    | "agileday_admin";
   /** Maximum role tokens can have for dynamic clients (null = user actual role) */
-  dynamic_client_maximum_role?: "employee" | "hr_admin" | "administrator" | "agileday_admin" | null;
+  dynamic_client_maximum_role?:
+    | "employee"
+    | "hr_admin"
+    | "administrator"
+    | "agileday_admin"
+    | null;
   /** Access token validity for dynamic clients in seconds */
   dynamic_client_access_token_validity_seconds?: number;
   /** Refresh token validity for dynamic clients in seconds */
@@ -3950,7 +4122,13 @@ export interface OpeningResponse {
   updatedAt?: string;
   projectlikeName?: string;
   /** The type of the parent projectlike (INTERNAL, EXTERNAL, OPPORTUNITY, ABSENCE, IDLE). May be null if user doesn't have permission to view the projectlike details. */
-  projectlikeType?: "INTERNAL" | "EXTERNAL" | "OPPORTUNITY" | "ABSENCE" | "IDLE" | null;
+  projectlikeType?:
+    | "INTERNAL"
+    | "EXTERNAL"
+    | "OPPORTUNITY"
+    | "ABSENCE"
+    | "IDLE"
+    | null;
   roleName?: string;
   /**
    * The external ID of the opening (e.g., from an external system or integration)
@@ -4053,7 +4231,15 @@ export interface OpeningRelationshipUpsertData {
   /** Proficiency levels (0.0–5.0) for each skill in the ids array. Only used when relationship is "skill". Must have the same length as ids. */
   proficiencies?: number[];
   /** The type of relationship to create */
-  relationship?: "role" | "projectlike" | "contractee" | "speculatee" | "label" | "skill" | "seniority" | "region";
+  relationship?:
+    | "role"
+    | "projectlike"
+    | "contractee"
+    | "speculatee"
+    | "label"
+    | "skill"
+    | "seniority"
+    | "region";
 }
 
 export interface OpeningCreateRequest {
@@ -4204,7 +4390,12 @@ export interface OpeningResponseV2 {
   projectlikeName?: string;
   projectlikeOfferings?: ProjectlikeOffering[];
   /** The type of the parent projectlike (INTERNAL, EXTERNAL, OPPORTUNITY, ABSENCE, IDLE). */
-  projectlikeType?: "INTERNAL" | "EXTERNAL" | "OPPORTUNITY" | "ABSENCE" | "IDLE";
+  projectlikeType?:
+    | "INTERNAL"
+    | "EXTERNAL"
+    | "OPPORTUNITY"
+    | "ABSENCE"
+    | "IDLE";
   /** The number of openings on the parent projectlike (team size) */
   projectlikeTeamSize?: number;
   /** The region of the opening */
@@ -4245,13 +4436,6 @@ export interface OpeningResponseV2 {
   /** The current workdays of the opening */
   workdays?: number;
   workType?: string;
-}
-
-/** The work type of the opening */
-export enum WorkTypeEnum {
-  HYBRID = "HYBRID",
-  OFFSITE = "OFFSITE",
-  ONSITE = "ONSITE",
 }
 
 export interface OpeningCreateRequestV2 {
@@ -4873,7 +5057,12 @@ export interface ProjectCreateRequest {
    *
    * See time reporting settings API for more details on permission configuration.
    */
-  timeReportingPermissionOverride?: "ANYONE" | "ONLY_CONTRACTED" | "ONLY_CONTRACTED_WITH_ALLOCATION" | "NO_ONE" | null;
+  timeReportingPermissionOverride?:
+    | "ANYONE"
+    | "ONLY_CONTRACTED"
+    | "ONLY_CONTRACTED_WITH_ALLOCATION"
+    | "NO_ONE"
+    | null;
   /** @example [{"relationship":"endCustomer","id":"123e4567-e89b-12d3-a456-426614174000","idField":"id","overwrite":true,"ignoreMissing":true},{"relationship":"skill","ids":["123e4567-e89b-12d3-a456-426614174000","456e4567-e89b-12d3-a456-426614174001"],"idField":"id","overwrite":true,"ignoreMissing":true}] */
   relationships?: ProjectRelationshipUpsertData[];
   projectData?: ProjectData;
@@ -4913,7 +5102,12 @@ export interface ProjectUpdateRequest {
    *
    * See time reporting settings API for more details on permission configuration.
    */
-  timeReportingPermissionOverride?: "ANYONE" | "ONLY_CONTRACTED" | "ONLY_CONTRACTED_WITH_ALLOCATION" | "NO_ONE" | null;
+  timeReportingPermissionOverride?:
+    | "ANYONE"
+    | "ONLY_CONTRACTED"
+    | "ONLY_CONTRACTED_WITH_ALLOCATION"
+    | "NO_ONE"
+    | null;
   /** @example [{"relationship":"customer","id":"123e4567-e89b-12d3-a456-426614174000","idField":"id","overwrite":true,"ignoreMissing":true},{"relationship":"skill","ids":["123e4567-e89b-12d3-a456-426614174000","456e4567-e89b-12d3-a456-426614174001"],"idField":"id","overwrite":true,"ignoreMissing":true}] */
   relationships?: ProjectRelationshipUpsertData[];
   projectData?: ProjectData;
@@ -5036,7 +5230,12 @@ export interface ProjectData {
   /** The ID of the opportunity from which this project was created */
   createdFromOpportunityId?: string;
   /** Reference usage state. If omitted/null, treat as NONE. */
-  referenceState?: "NONE" | "NOT_A_REFERENCE" | "INTERNAL" | "EXTERNAL_CONFIDENTIAL" | "PUBLIC";
+  referenceState?:
+    | "NONE"
+    | "NOT_A_REFERENCE"
+    | "INTERNAL"
+    | "EXTERNAL_CONFIDENTIAL"
+    | "PUBLIC";
   /** Internal notes for how to use the reference */
   referenceInternalNotes?: string;
   /** The name of the reference project */
@@ -5279,7 +5478,12 @@ export interface ProjectResponseV2 {
    * Override time reporting permission for this specific project.
    * Null means use global/role-specific permissions from time reporting settings.
    */
-  timeReportingPermissionOverride?: "ANYONE" | "ONLY_CONTRACTED" | "ONLY_CONTRACTED_WITH_ALLOCATION" | "NO_ONE" | null;
+  timeReportingPermissionOverride?:
+    | "ANYONE"
+    | "ONLY_CONTRACTED"
+    | "ONLY_CONTRACTED_WITH_ALLOCATION"
+    | "NO_ONE"
+    | null;
   subcategory?: SubcategoryRef;
   projectData?: ProjectDataV2;
   financialData?: FinancialDataV2;
@@ -5305,7 +5509,7 @@ export type ManagerRef = {
   rotation?: string | null;
   segment?: string | null;
   title?: string | null;
-};
+} | null;
 
 export interface AssistantRef {
   /** @format uuid */
@@ -5328,11 +5532,11 @@ export interface SourceOpportunityV2 {
 
 export type ProjectDataV2 = {
   projectStage?: string | null;
-  externalIds?: Record<string, string[]>;
+  externalIds?: Record<string, string[]> | null;
   selfAllocation?: boolean | null;
   /** @format uuid */
   createdFromOpportunityId?: string | null;
-};
+} | null;
 
 export interface ProjectSkillV2 {
   /** @format uuid */
@@ -5368,7 +5572,13 @@ export type ProjectDetailResponseV2 = ProjectResponseV2 & {
 
 export type ReferenceDataV2 = {
   /** Reference usage state. If null, treat as NONE. */
-  referenceState?: "NONE" | "NOT_A_REFERENCE" | "INTERNAL" | "EXTERNAL_CONFIDENTIAL" | "PUBLIC" | null;
+  referenceState?:
+    | "NONE"
+    | "NOT_A_REFERENCE"
+    | "INTERNAL"
+    | "EXTERNAL_CONFIDENTIAL"
+    | "PUBLIC"
+    | null;
   /** Internal notes for how to use the reference */
   referenceInternalNotes?: string | null;
   /** The name of the reference project */
@@ -5389,7 +5599,7 @@ export type ReferenceDataV2 = {
   cvDescription?: string | null;
   /** Whether the project should be considered confidential when generating CV */
   confidential?: boolean | null;
-};
+} | null;
 
 /** Financial and administrative settings for a project or opportunity. */
 export interface ProjectSettingsResponse {
@@ -5709,7 +5919,12 @@ export interface RevenueRecognitionUpdateRequest {
  */
 export type RevenueRecognitionResponse = UtilRequiredKeys<
   RevenueRecognitionBase,
-  "projectlikeId" | "month" | "recognizedRevenue" | "comment" | "valuationDate" | "isLocked"
+  | "projectlikeId"
+  | "month"
+  | "recognizedRevenue"
+  | "comment"
+  | "valuationDate"
+  | "isLocked"
 > & {
   /**
    * Unique identifier for the revenue recognition entry (generated by system).
@@ -6210,7 +6425,12 @@ export interface InvoiceOtherItemResponse {
    * Status of the invoice other item
    * @example "APPROVED"
    */
-  status: "APPROVED" | "EXCLUDED" | "DELETED" | "NOT_CHECKED" | "EXCLUDED_PERMANENTLY";
+  status:
+    | "APPROVED"
+    | "EXCLUDED"
+    | "DELETED"
+    | "NOT_CHECKED"
+    | "EXCLUDED_PERMANENTLY";
   /**
    * User who last marked the row checked
    * @format uuid
@@ -6246,7 +6466,12 @@ export interface InvoiceOtherItemUpdateRequest {
    * Status of the invoice other item
    * @example "APPROVED"
    */
-  status?: "APPROVED" | "EXCLUDED" | "DELETED" | "NOT_CHECKED" | "EXCLUDED_PERMANENTLY";
+  status?:
+    | "APPROVED"
+    | "EXCLUDED"
+    | "DELETED"
+    | "NOT_CHECKED"
+    | "EXCLUDED_PERMANENTLY";
   /**
    * User who last marked the row checked. Set to null to clear the checked status.
    * @format uuid
@@ -6431,11 +6656,17 @@ export interface UserListResponse {
   Resources?: UserResponse[];
 }
 
-export type UserCreateRequest = UtilRequiredKeys<UserBase, "userName" | "emails"> & {
+export type UserCreateRequest = UtilRequiredKeys<
+  UserBase,
+  "userName" | "emails"
+> & {
   active?: boolean | string;
 };
 
-export type UserPutRequest = UtilRequiredKeys<UserBase, "userName" | "emails"> & {
+export type UserPutRequest = UtilRequiredKeys<
+  UserBase,
+  "userName" | "emails"
+> & {
   active?: boolean | string;
 };
 
@@ -6789,7 +7020,13 @@ export interface TimeEntryPatchRequest {
   /** Inserted minutes */
   minutes?: number;
   /** Status of the time entry */
-  status?: "NEW" | "SUBMITTED" | "SAVED" | "CHANGE_REQUESTED" | "APPROVED" | "DELETED";
+  status?:
+    | "NEW"
+    | "SUBMITTED"
+    | "SAVED"
+    | "CHANGE_REQUESTED"
+    | "APPROVED"
+    | "DELETED";
 }
 
 /**
@@ -6797,12 +7034,6 @@ export interface TimeEntryPatchRequest {
  * @format uuid
  */
 export type OrganizationId = string;
-
-/** The default state of the time card when the time card is empty */
-export enum EmptyTimeCardDefaultState {
-  ContractedProjects = "contractedProjects",
-  Empty = "empty",
-}
 
 /**
  * The time of day to freeze the time card (full hours only, e.g., 00:00, 01:00, 23:00)
@@ -6819,38 +7050,6 @@ export type FreezeTimezone = string;
  * @max 168
  */
 export type UnfreezeDurationHrs = number;
-
-/**
- * Permission level for time reporting. These permissions control who can report time to projects.
- *
- * **ANYONE**: Any employee can report time to the project, regardless of contract status. Employee date restrictions (start/end dates) still apply.
- *
- * **ONLY_CONTRACTED**: Only employees who have an active contract (reservation) with the project can report time. Employee date restrictions still apply.
- *
- * **ONLY_CONTRACTED_WITH_ALLOCATION**: Only contracted employees can report time, and only within their allocation period (reservation start/end dates). Employee date restrictions also apply. The effective reporting window is the intersection of employee dates and allocation dates.
- *
- * **NO_ONE**: No one can report time to the project, regardless of contract status or other permissions.
- *
- * **Permission Resolution Order:**
- * 1. Project-level override (if set on the project) - highest priority
- * 2. Role-specific permission (if employee has matching accessRole)
- * 3. Global permission (accessRole = null) - lowest priority
- *
- * **Additional Restrictions (always enforced):**
- * - Disabled employees cannot report time
- * - Cannot report time before employee start date
- * - Cannot report time after employee end date
- * - For EXTERNAL/INTERNAL projects: Cannot report to projects in STAGING or FINISHED stage
- *
- * **Administrator Bypass:**
- * Users with hr_admin role bypass all permission checks and can report time regardless of restrictions.
- */
-export enum TimeReportingPermissionEnum {
-  ANYONE = "ANYONE",
-  ONLY_CONTRACTED = "ONLY_CONTRACTED",
-  ONLY_CONTRACTED_WITH_ALLOCATION = "ONLY_CONTRACTED_WITH_ALLOCATION",
-  NO_ONE = "NO_ONE",
-}
 
 /** @example {"accessRole":null,"externalProjectPermission":"ANYONE","internalProjectPermission":"ANYONE","absencePermission":"ANYONE"} */
 export interface TimeReportingPermissionEntry {
@@ -6949,7 +7148,8 @@ export type TimeReportingSettingsResponse = TimeReportingSettingsBase & {
   updatedAt: string;
 };
 
-export type TimeReportingSettingsCreateRequest = TimeReportingSettingsBase & object;
+export type TimeReportingSettingsCreateRequest = TimeReportingSettingsBase &
+  object;
 
 export type TimeReportingSettingsUpdateRequest = TimeReportingSettingsBase;
 
@@ -7483,15 +7683,6 @@ export interface PublicHoliday {
   name: string;
 }
 
-/** Timesheet status */
-export enum TimecardStatus {
-  NEW = "NEW",
-  SAVED = "SAVED",
-  SUBMITTED = "SUBMITTED",
-  CHANGE_REQUESTED = "CHANGE_REQUESTED",
-  APPROVED = "APPROVED",
-}
-
 export interface WeekFreezeInfo {
   /**
    * Week date in YYYY-MM-DD format (Monday of the week)
@@ -7521,19 +7712,6 @@ export interface AvailableHoliday {
   sampleDate: string;
   /** Whether this holiday is currently enabled for flex calculations */
   enabled: boolean;
-}
-
-/** The type of authority recognizing this holiday */
-export enum HolidayAuthority {
-  Federal = "federal",
-  National = "national",
-  Bank = "bank",
-  Provincial = "provincial",
-  State = "state",
-  Observance = "observance",
-  Regional = "regional",
-  Municipal = "municipal",
-  Company = "company",
 }
 
 export interface CountryHolidaySetting {
@@ -7615,11 +7793,19 @@ export interface UpdateWorkPatternHolidayRequest {
   name?: string;
 }
 
-import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse, HeadersDefaults, ResponseType } from "axios";
+import type {
+  AxiosInstance,
+  AxiosRequestConfig,
+  AxiosResponse,
+  HeadersDefaults,
+  ResponseType,
+} from "axios";
+import axios from "axios";
 
 export type QueryParamsType = Record<string | number, any>;
 
-export interface FullRequestParams extends Omit<AxiosRequestConfig, "data" | "params" | "url" | "responseType"> {
+export interface FullRequestParams
+  extends Omit<AxiosRequestConfig, "data" | "params" | "url" | "responseType"> {
   /** set parameter to `true` for call `securityWorker` for this request */
   secure?: boolean;
   /** request path */
@@ -7634,9 +7820,13 @@ export interface FullRequestParams extends Omit<AxiosRequestConfig, "data" | "pa
   body?: unknown;
 }
 
-export type RequestParams = Omit<FullRequestParams, "body" | "method" | "query" | "path">;
+export type RequestParams = Omit<
+  FullRequestParams,
+  "body" | "method" | "query" | "path"
+>;
 
-export interface ApiConfig<SecurityDataType = unknown> extends Omit<AxiosRequestConfig, "data" | "cancelToken"> {
+export interface ApiConfig<SecurityDataType = unknown>
+  extends Omit<AxiosRequestConfig, "data" | "cancelToken"> {
   securityWorker?: (
     securityData: SecurityDataType | null,
   ) => Promise<AxiosRequestConfig | void> | AxiosRequestConfig | void;
@@ -7646,6 +7836,7 @@ export interface ApiConfig<SecurityDataType = unknown> extends Omit<AxiosRequest
 
 export enum ContentType {
   Json = "application/json",
+  JsonApi = "application/vnd.api+json",
   FormData = "multipart/form-data",
   UrlEncoded = "application/x-www-form-urlencoded",
   Text = "text/plain",
@@ -7658,8 +7849,16 @@ export class HttpClient<SecurityDataType = unknown> {
   private secure?: boolean;
   private format?: ResponseType;
 
-  constructor({ securityWorker, secure, format, ...axiosConfig }: ApiConfig<SecurityDataType> = {}) {
-    this.instance = axios.create({ ...axiosConfig, baseURL: axiosConfig.baseURL || "{basePath}" });
+  constructor({
+    securityWorker,
+    secure,
+    format,
+    ...axiosConfig
+  }: ApiConfig<SecurityDataType> = {}) {
+    this.instance = axios.create({
+      ...axiosConfig,
+      baseURL: axiosConfig.baseURL || "{basePath}",
+    });
     this.secure = secure;
     this.format = format;
     this.securityWorker = securityWorker;
@@ -7669,7 +7868,10 @@ export class HttpClient<SecurityDataType = unknown> {
     this.securityData = data;
   };
 
-  protected mergeRequestParams(params1: AxiosRequestConfig, params2?: AxiosRequestConfig): AxiosRequestConfig {
+  protected mergeRequestParams(
+    params1: AxiosRequestConfig,
+    params2?: AxiosRequestConfig,
+  ): AxiosRequestConfig {
     const method = params1.method || (params2 && params2.method);
 
     return {
@@ -7677,7 +7879,11 @@ export class HttpClient<SecurityDataType = unknown> {
       ...params1,
       ...(params2 || {}),
       headers: {
-        ...((method && this.instance.defaults.headers[method.toLowerCase() as keyof HeadersDefaults]) || {}),
+        ...((method &&
+          this.instance.defaults.headers[
+            method.toLowerCase() as keyof HeadersDefaults
+          ]) ||
+          {}),
         ...(params1.headers || {}),
         ...((params2 && params2.headers) || {}),
       },
@@ -7693,13 +7899,20 @@ export class HttpClient<SecurityDataType = unknown> {
   }
 
   protected createFormData(input: Record<string, unknown>): FormData {
+    if (input instanceof FormData) {
+      return input;
+    }
     return Object.keys(input || {}).reduce((formData, key) => {
       const property = input[key];
-      const propertyContent: any[] = property instanceof Array ? property : [property];
+      const propertyContent: any[] =
+        property instanceof Array ? property : [property];
 
       for (const formItem of propertyContent) {
         const isFileType = formItem instanceof Blob || formItem instanceof File;
-        formData.append(key, isFileType ? formItem : this.stringifyFormItem(formItem));
+        formData.append(
+          key,
+          isFileType ? formItem : this.stringifyFormItem(formItem),
+        );
       }
 
       return formData;
@@ -7723,11 +7936,21 @@ export class HttpClient<SecurityDataType = unknown> {
     const requestParams = this.mergeRequestParams(params, secureParams);
     const responseFormat = format || this.format || undefined;
 
-    if (type === ContentType.FormData && body && body !== null && typeof body === "object") {
+    if (
+      type === ContentType.FormData &&
+      body &&
+      body !== null &&
+      typeof body === "object"
+    ) {
       body = this.createFormData(body as Record<string, unknown>);
     }
 
-    if (type === ContentType.Text && body && body !== null && typeof body !== "string") {
+    if (
+      type === ContentType.Text &&
+      body &&
+      body !== null &&
+      typeof body !== "string"
+    ) {
       body = JSON.stringify(body);
     }
 
@@ -7735,7 +7958,7 @@ export class HttpClient<SecurityDataType = unknown> {
       ...requestParams,
       headers: {
         ...(requestParams.headers || {}),
-        ...(type && type !== ContentType.FormData ? { "Content-Type": type } : {}),
+        ...(type ? { "Content-Type": type } : {}),
       },
       params: query,
       responseType: responseFormat,
@@ -7786,7 +8009,9 @@ export class HttpClient<SecurityDataType = unknown> {
  *
  * ---
  */
-export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDataType> {
+export class Api<
+  SecurityDataType extends unknown,
+> extends HttpClient<SecurityDataType> {
   v1 = {
     /**
      * No description
@@ -7824,7 +8049,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `void` Not found - International assignment information not found
      * @response `500` `void` Server error
      */
-    updateAbroadInfo: (employeeId: string, data: AbroadInfoUpdateRequest, params: RequestParams = {}) =>
+    updateAbroadInfo: (
+      employeeId: string,
+      data: AbroadInfoUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<void, void>({
         path: `/v1/employee/id/${employeeId}/abroad_info`,
         method: "POST",
@@ -7958,7 +8187,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `400` `Error`
      * @response `500` `Error`
      */
-    updateAbsenceById: (id: string, data: AbsenceCreateData, params: RequestParams = {}) =>
+    updateAbsenceById: (
+      id: string,
+      data: AbsenceCreateData,
+      params: RequestParams = {},
+    ) =>
       this.request<AbsenceResponse, Error>({
         path: `/v1/absence/id/${id}`,
         method: "PATCH",
@@ -8172,7 +8405,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `void` Returns empty object if invalid ID is provided and nothing is updated
      * @response `500` `Error`
      */
-    updateAddressById: (id: string, data: AddressCreateRequest, params: RequestParams = {}) =>
+    updateAddressById: (
+      id: string,
+      data: AddressCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<Address, Error | void>({
         path: `/v1/address/id/${id}`,
         method: "PATCH",
@@ -8218,7 +8455,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    updateAddressByExternalId: (externalId: string, data: AddressCreateRequest, params: RequestParams = {}) =>
+    updateAddressByExternalId: (
+      externalId: string,
+      data: AddressCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<Address, Error>({
         path: `/v1/address/external_id/${externalId}`,
         method: "PATCH",
@@ -8240,7 +8481,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
  * @response `200` `(AllocationWithFinancials)[]` Allocation financial reporting data retrieved successfully
  * @response `400` `Error`
  * @response `403` `{
-  \** @example "Access denied: sales_admin role or above required" *\
+  /** @example "Access denied: sales_admin role or above required" *\/
     error?: string,
 
 }` Forbidden - Insufficient permissions
@@ -8404,7 +8645,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
  * @response `400` `Error`
  * @response `500` `Error`
  */
-    allocationCreate: (data: AllocationCreateRequest, params: RequestParams = {}) =>
+    allocationCreate: (
+      data: AllocationCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<
         {
           allocations?: AllocationResponse[];
@@ -8435,7 +8679,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
  * @response `400` `Error`
  * @response `500` `Error`
  */
-    updateAllocations: (data: AllocationUpdateRequest, params: RequestParams = {}) =>
+    updateAllocations: (
+      data: AllocationUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<
         {
           allocations?: AllocationResponse[];
@@ -8522,7 +8769,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
 
 }` Internal server error
  */
-    getAllocationsByOpeningId: (openingId: string, params: RequestParams = {}) =>
+    getAllocationsByOpeningId: (
+      openingId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<
         AllocationResponse[],
         {
@@ -8544,7 +8794,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @summary Get all allocations
      * @request GET:/v1/allocation_reporting
      * @secure
-     * @response `200` `(Allocation)[]` Get all allocations
+     * @response `200` `(Allocation1)[]` Get all allocations
      * @response `400` `Error`
      * @response `404` `Error`
      * @response `500` `Error`
@@ -8564,7 +8814,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
       },
       params: RequestParams = {},
     ) =>
-      this.request<Allocation[], Error>({
+      this.request<Allocation1[], Error>({
         path: `/v1/allocation_reporting`,
         method: "GET",
         query: query,
@@ -8581,7 +8831,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @summary Get allocations by employee id
      * @request GET:/v1/allocation_reporting/employee/id/{id}
      * @secure
-     * @response `200` `(Allocation)[]` Get allocations by employee id
+     * @response `200` `(Allocation1)[]` Get allocations by employee id
      * @response `400` `Error`
      * @response `404` `Error`
      * @response `500` `Error`
@@ -8602,7 +8852,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
       },
       params: RequestParams = {},
     ) =>
-      this.request<Allocation[], Error>({
+      this.request<Allocation1[], Error>({
         path: `/v1/allocation_reporting/employee/id/${id}`,
         method: "GET",
         query: query,
@@ -8619,7 +8869,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @summary Get allocations by employee external id
      * @request GET:/v1/allocation_reporting/employee/external_id/{external_id}
      * @secure
-     * @response `200` `(Allocation)[]` Get allocations by employee external id
+     * @response `200` `(Allocation1)[]` Get allocations by employee external id
      * @response `400` `Error`
      * @response `404` `Error`
      * @response `500` `Error`
@@ -8640,7 +8890,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
       },
       params: RequestParams = {},
     ) =>
-      this.request<Allocation[], Error>({
+      this.request<Allocation1[], Error>({
         path: `/v1/allocation_reporting/employee/external_id/${externalId}`,
         method: "GET",
         query: query,
@@ -8657,7 +8907,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @summary Get allocations by employee email
      * @request GET:/v1/allocation_reporting/employee/email/{email}
      * @secure
-     * @response `200` `(Allocation)[]` Get allocations by employee email
+     * @response `200` `(Allocation1)[]` Get allocations by employee email
      * @response `400` `Error`
      * @response `404` `Error`
      * @response `500` `Error`
@@ -8678,7 +8928,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
       },
       params: RequestParams = {},
     ) =>
-      this.request<Allocation[], Error>({
+      this.request<Allocation1[], Error>({
         path: `/v1/allocation_reporting/employee/email/${email}`,
         method: "GET",
         query: query,
@@ -8695,7 +8945,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @summary Get allocations by project id
      * @request GET:/v1/allocation_reporting/project/id/{id}
      * @secure
-     * @response `200` `(Allocation)[]` Get allocations by project id
+     * @response `200` `(Allocation1)[]` Get allocations by project id
      * @response `400` `Error`
      * @response `404` `Error`
      * @response `500` `Error`
@@ -8716,7 +8966,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
       },
       params: RequestParams = {},
     ) =>
-      this.request<Allocation[], Error>({
+      this.request<Allocation1[], Error>({
         path: `/v1/allocation_reporting/project/id/${id}`,
         method: "GET",
         query: query,
@@ -8733,7 +8983,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @summary Get allocations by project external id
      * @request GET:/v1/allocation_reporting/project/external_id/{external_id}
      * @secure
-     * @response `200` `(Allocation)[]` Get allocations by project external id
+     * @response `200` `(Allocation1)[]` Get allocations by project external id
      * @response `400` `Error`
      * @response `404` `Error`
      * @response `500` `Error`
@@ -8754,7 +9004,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
       },
       params: RequestParams = {},
     ) =>
-      this.request<Allocation[], Error>({
+      this.request<Allocation1[], Error>({
         path: `/v1/allocation_reporting/project/external_id/${externalId}`,
         method: "GET",
         query: query,
@@ -8771,7 +9021,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @summary Get allocations by customer id
      * @request GET:/v1/allocation_reporting/customer/id/{id}
      * @secure
-     * @response `200` `(Allocation)[]` Get allocations by customer id
+     * @response `200` `(Allocation1)[]` Get allocations by customer id
      * @response `400` `Error`
      * @response `404` `Error`
      * @response `500` `Error`
@@ -8792,7 +9042,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
       },
       params: RequestParams = {},
     ) =>
-      this.request<Allocation[], Error>({
+      this.request<Allocation1[], Error>({
         path: `/v1/allocation_reporting/customer/id/${id}`,
         method: "GET",
         query: query,
@@ -8809,7 +9059,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @summary Get allocations by customer external id
      * @request GET:/v1/allocation_reporting/customer/external_id/{external_id}
      * @secure
-     * @response `200` `(Allocation)[]` Get allocations by customer external id
+     * @response `200` `(Allocation1)[]` Get allocations by customer external id
      * @response `400` `Error`
      * @response `404` `Error`
      * @response `500` `Error`
@@ -8830,7 +9080,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
       },
       params: RequestParams = {},
     ) =>
-      this.request<Allocation[], Error>({
+      this.request<Allocation1[], Error>({
         path: `/v1/allocation_reporting/customer/external_id/${externalId}`,
         method: "GET",
         query: query,
@@ -8847,7 +9097,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @summary Get allocations by team id
      * @request GET:/v1/allocation_reporting/team/id/{id}
      * @secure
-     * @response `200` `(Allocation)[]` Get allocations by team id
+     * @response `200` `(Allocation1)[]` Get allocations by team id
      * @response `400` `Error`
      * @response `404` `Error`
      * @response `500` `Error`
@@ -8868,7 +9118,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
       },
       params: RequestParams = {},
     ) =>
-      this.request<Allocation[], Error>({
+      this.request<Allocation1[], Error>({
         path: `/v1/allocation_reporting/team/id/${id}`,
         method: "GET",
         query: query,
@@ -8885,7 +9135,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @summary Get allocations by team external id
      * @request GET:/v1/allocation_reporting/team/external_id/{external_id}
      * @secure
-     * @response `200` `(Allocation)[]` Get allocations by team external id
+     * @response `200` `(Allocation1)[]` Get allocations by team external id
      * @response `400` `Error`
      * @response `404` `Error`
      * @response `500` `Error`
@@ -8906,7 +9156,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
       },
       params: RequestParams = {},
     ) =>
-      this.request<Allocation[], Error>({
+      this.request<Allocation1[], Error>({
         path: `/v1/allocation_reporting/team/external_id/${externalId}`,
         method: "GET",
         query: query,
@@ -8923,7 +9173,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @summary Get allocations by business unit external id
      * @request GET:/v1/allocation_reporting/business_unit/external_id/{external_id}
      * @secure
-     * @response `200` `(Allocation)[]` Get allocations by business unit external id
+     * @response `200` `(Allocation1)[]` Get allocations by business unit external id
      * @response `400` `Error`
      * @response `404` `Error`
      * @response `500` `Error`
@@ -8944,7 +9194,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
       },
       params: RequestParams = {},
     ) =>
-      this.request<Allocation[], Error>({
+      this.request<Allocation1[], Error>({
         path: `/v1/allocation_reporting/business_unit/external_id/${externalId}`,
         method: "GET",
         query: query,
@@ -8961,7 +9211,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @summary Get allocations by business unit id
      * @request GET:/v1/allocation_reporting/business_unit/id/{id}
      * @secure
-     * @response `200` `(Allocation)[]` Get allocations by business unit id
+     * @response `200` `(Allocation1)[]` Get allocations by business unit id
      * @response `400` `Error`
      * @response `404` `Error`
      * @response `500` `Error`
@@ -8982,7 +9232,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
       },
       params: RequestParams = {},
     ) =>
-      this.request<Allocation[], Error>({
+      this.request<Allocation1[], Error>({
         path: `/v1/allocation_reporting/business_unit/id/${id}`,
         method: "GET",
         query: query,
@@ -8999,7 +9249,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @summary Get allocations by company id
      * @request GET:/v1/allocation_reporting/company/id/{id}
      * @secure
-     * @response `200` `(Allocation)[]` Get allocations by company id
+     * @response `200` `(Allocation1)[]` Get allocations by company id
      * @response `400` `Error`
      * @response `404` `Error`
      * @response `500` `Error`
@@ -9020,7 +9270,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
       },
       params: RequestParams = {},
     ) =>
-      this.request<Allocation[], Error>({
+      this.request<Allocation1[], Error>({
         path: `/v1/allocation_reporting/company/id/${id}`,
         method: "GET",
         query: query,
@@ -9037,7 +9287,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @summary Get allocations by company external id
      * @request GET:/v1/allocation_reporting/company/external_id/{external_id}
      * @secure
-     * @response `200` `(Allocation)[]` Get allocations by company external id
+     * @response `200` `(Allocation1)[]` Get allocations by company external id
      * @response `400` `Error`
      * @response `404` `Error`
      * @response `500` `Error`
@@ -9058,7 +9308,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
       },
       params: RequestParams = {},
     ) =>
-      this.request<Allocation[], Error>({
+      this.request<Allocation1[], Error>({
         path: `/v1/allocation_reporting/company/external_id/${externalId}`,
         method: "GET",
         query: query,
@@ -9159,7 +9409,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `403` `void` Forbidden - User does not have permission to access this endpoint
      * @response `500` `void` Server error
      */
-    updateBankDetails: (employeeId: string, data: BankDetailsUpdateRequest, params: RequestParams = {}) =>
+    updateBankDetails: (
+      employeeId: string,
+      data: BankDetailsUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<void, void>({
         path: `/v1/employee/id/${employeeId}/bank_details`,
         method: "POST",
@@ -9202,7 +9456,12 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
         /** Offset number used for pagination, i.e 50 would mean to skip the first 50 entries */
         offset: number;
         /** Defines how the invoices should be sorted */
-        sortBy?: "customerName" | "projectName" | "invoiceDate" | "invoiceNumber" | "status";
+        sortBy?:
+          | "customerName"
+          | "projectName"
+          | "invoiceDate"
+          | "invoiceNumber"
+          | "status";
         orderBy?: "asc" | "desc";
         /** Defines if invoice rows should be included in the response */
         include?: "invoiceRows";
@@ -9257,7 +9516,12 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     patchInvoiceById: (
       id: string,
       data: {
-        status?: "DRAFT" | "CREATED" | "READY_FOR_EXPORT" | "EXPORTED" | "DELETED";
+        status?:
+          | "DRAFT"
+          | "CREATED"
+          | "READY_FOR_EXPORT"
+          | "EXPORTED"
+          | "DELETED";
         /** Invoice external id */
         externalId?: string;
         /**
@@ -9354,7 +9618,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `500` `Error`
      */
     getInvoicePdfPreview: (id: string, params: RequestParams = {}) =>
-      this.request<File, Error>({
+      this.request<Blob, Error>({
         path: `/v1/billing/invoice/id/${id}/preview/pdf`,
         method: "GET",
         secure: true,
@@ -9376,7 +9640,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `500` `Error`
      */
     getInvoicePdfEntries: (id: string, params: RequestParams = {}) =>
-      this.request<File, Error>({
+      this.request<Blob, Error>({
         path: `/v1/billing/invoice/id/${id}/entries/pdf`,
         method: "GET",
         secure: true,
@@ -9462,7 +9726,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `400` `Error`
      * @response `500` `Error`
      */
-    createBusinessUnit: (data: BusinessUnitCreate, params: RequestParams = {}) =>
+    createBusinessUnit: (
+      data: BusinessUnitCreate,
+      params: RequestParams = {},
+    ) =>
       this.request<BusinessUnit, Error>({
         path: `/v1/business_unit`,
         method: "POST",
@@ -9508,7 +9775,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `void` Returns empty object if invalid ID is provided and nothing is updated
      * @response `500` `Error`
      */
-    updateBusinessUnitById: (id: string, data: BusinessUnitCreate, params: RequestParams = {}) =>
+    updateBusinessUnitById: (
+      id: string,
+      data: BusinessUnitCreate,
+      params: RequestParams = {},
+    ) =>
       this.request<BusinessUnit, Error | void>({
         path: `/v1/business_unit/id/${id}`,
         method: "PATCH",
@@ -9531,7 +9802,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    getBusinessUnitByExternalId: (externalId: string, params: RequestParams = {}) =>
+    getBusinessUnitByExternalId: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<BusinessUnit[], Error>({
         path: `/v1/business_unit/external_id/${externalId}`,
         method: "GET",
@@ -9553,7 +9827,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `void` Returns empty object if invalid ID is provided and nothing is updated
      * @response `500` `Error`
      */
-    updateBusinessUnitByExternalId: (externalId: string, data: BusinessUnitCreate, params: RequestParams = {}) =>
+    updateBusinessUnitByExternalId: (
+      externalId: string,
+      data: BusinessUnitCreate,
+      params: RequestParams = {},
+    ) =>
       this.request<BusinessUnit, Error | void>({
         path: `/v1/business_unit/external_id/${externalId}`,
         method: "PATCH",
@@ -9688,7 +9966,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `void` Returns an empty object if invalid ID is provided and nothing is updated
      * @response `500` `Error`
      */
-    updateCertificateById: (id: string, data: CertificateUpdateRequest, params: RequestParams = {}) =>
+    updateCertificateById: (
+      id: string,
+      data: CertificateUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<CertificateResponse, Error | void>({
         path: `/v1/certificate/id/${id}`,
         method: "PATCH",
@@ -9731,7 +10013,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `ErrorResponse` Not Found
      * @response `default` `ErrorResponse` Error
      */
-    getCertificatesByExternalId: (externalId: string, params: RequestParams = {}) =>
+    getCertificatesByExternalId: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<CertificateResponse, ErrorResponse>({
         path: `/v1/certificate/external_id/${externalId}`,
         method: "GET",
@@ -9753,7 +10038,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `void` Returns an empty object if invalid ID is provided and nothing is updated
      * @response `500` `Error`
      */
-    updateCertificateByExternalId: (externalId: string, data: CertificateUpdateRequest, params: RequestParams = {}) =>
+    updateCertificateByExternalId: (
+      externalId: string,
+      data: CertificateUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<CertificateResponse, Error | void>({
         path: `/v1/certificate/external_id/${externalId}`,
         method: "PATCH",
@@ -9842,7 +10131,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `void` Returns empty object if invalid ID is provided and nothing is updated
      * @response `500` `Error`
      */
-    updateCompanyById: (id: string, data: CompanyCreate, params: RequestParams = {}) =>
+    updateCompanyById: (
+      id: string,
+      data: CompanyCreate,
+      params: RequestParams = {},
+    ) =>
       this.request<Company, Error | void>({
         path: `/v1/company/id/${id}`,
         method: "PATCH",
@@ -9887,7 +10180,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `void` Returns empty object if invalid ID is provided and nothing is updated
      * @response `500` `Error`
      */
-    updateCompanyByExternalId: (externalId: string, data: CompanyCreate, params: RequestParams = {}) =>
+    updateCompanyByExternalId: (
+      externalId: string,
+      data: CompanyCreate,
+      params: RequestParams = {},
+    ) =>
       this.request<Company, Error | void>({
         path: `/v1/company/external_id/${externalId}`,
         method: "PATCH",
@@ -9941,7 +10238,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
  * @response `400` `Error` Bad Request - validation or business rule error
  * @response `403` `void` Forbidden
  */
-    upsertCurrencyRates: (data: CurrencyRateUpsertRequest[], params: RequestParams = {}) =>
+    upsertCurrencyRates: (
+      data: CurrencyRateUpsertRequest[],
+      params: RequestParams = {},
+    ) =>
       this.request<
         {
           data?: CurrencyRate[];
@@ -10039,7 +10339,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `403` `void` Forbidden
      * @response `500` `Error` Internal Server Error
      */
-    deleteRateForCurrencyDate: (currency: string, date: string, params: RequestParams = {}) =>
+    deleteRateForCurrencyDate: (
+      currency: string,
+      date: string,
+      params: RequestParams = {},
+    ) =>
       this.request<void, Error | void>({
         path: `/v1/currency_rates/currency/${currency}/date/${date}`,
         method: "DELETE",
@@ -10078,9 +10382,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
  * @request POST:/v1/currency_rates/currency/{currency}/rate_source
  * @secure
  * @response `200` `{
-  \** ISO 4217 currency code *\
+  /** ISO 4217 currency code *\/
     currency?: string,
-  \** The new rate source *\
+  /** The new rate source *\/
     rate_source?: string,
 
 }` Data source updated
@@ -10126,7 +10430,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `400` `Error`
      * @response `500` `Error`
      */
-    customersCreate: (data: CustomerCreateRequest, params: RequestParams = {}) =>
+    customersCreate: (
+      data: CustomerCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<CustomerResponse, Error>({
         path: `/v1/customer`,
         method: "POST",
@@ -10241,7 +10548,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `void` Returns empty object if invalid ID is provided and nothing is updated
      * @response `500` `Error`
      */
-    customersUpdateById: (id: string, data: CustomerCreateRequest, params: RequestParams = {}) =>
+    customersUpdateById: (
+      id: string,
+      data: CustomerCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<CustomerResponse, Error | void>({
         path: `/v1/customer/id/${id}`,
         method: "PATCH",
@@ -10285,7 +10596,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    customersGetByExternalId: (externalId: string, params: RequestParams = {}) =>
+    customersGetByExternalId: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<CustomerResponse[], Error>({
         path: `/v1/customer/external_id/${externalId}`,
         method: "GET",
@@ -10307,7 +10621,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `void` Returns empty object if invalid ID is provided and nothing is updated
      * @response `500` `Error`
      */
-    customersUpdateByExternalId: (externalId: string, data: CustomerCreateRequest, params: RequestParams = {}) =>
+    customersUpdateByExternalId: (
+      externalId: string,
+      data: CustomerCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<CustomerResponse, Error | void>({
         path: `/v1/customer/external_id/${externalId}`,
         method: "PATCH",
@@ -10352,8 +10670,14 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `403` `void` Forbidden
      * @response `500` `void` Server error
      */
-    uploadCvTemplateResource: (data: CVTemplateResourceUploadRequest, params: RequestParams = {}) =>
-      this.request<CVTemplateResourceUploadResponse, CVTemplateResourceErrorResponse | void>({
+    uploadCvTemplateResource: (
+      data: CVTemplateResourceUploadRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<
+        CVTemplateResourceUploadResponse,
+        CVTemplateResourceErrorResponse | void
+      >({
         path: `/v1/cv-template-resource`,
         method: "POST",
         body: data,
@@ -10376,7 +10700,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `void` Resource not found
      * @response `500` `void` Server error
      */
-    deleteCvTemplateResource: (resourceId: string, params: RequestParams = {}) =>
+    deleteCvTemplateResource: (
+      resourceId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<void, void>({
         path: `/v1/cv-template-resource/${resourceId}`,
         method: "DELETE",
@@ -10508,7 +10835,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `void` Returns empty object if invalid ID is provided and nothing is updated
      * @response `500` `Error`
      */
-    employeeIdPartialUpdate: (id: string, data: EmployeeUpdateRequest, params: RequestParams = {}) =>
+    employeeIdPartialUpdate: (
+      id: string,
+      data: EmployeeUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<EmployeeResponse, Error | void>({
         path: `/v1/employee/id/${id}`,
         method: "PATCH",
@@ -10531,7 +10862,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `400` `Error`
      * @response `500` `Error`
      */
-    employeeIdCostCreate: (id: string, data: CreateEmployeeCost, params: RequestParams = {}) =>
+    employeeIdCostCreate: (
+      id: string,
+      data: CreateEmployeeCost,
+      params: RequestParams = {},
+    ) =>
       this.request<EmployeeCostResponse, Error>({
         path: `/v1/employee/id/${id}/cost`,
         method: "POST",
@@ -10555,7 +10890,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    employeeIdCostPartialUpdate: (id: string, data: UpdateEmployeeCost, params: RequestParams = {}) =>
+    employeeIdCostPartialUpdate: (
+      id: string,
+      data: UpdateEmployeeCost,
+      params: RequestParams = {},
+    ) =>
       this.request<EmployeeCostResponse, Error>({
         path: `/v1/employee/id/${id}/cost`,
         method: "PATCH",
@@ -10578,7 +10917,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    employeeExternalIdDetail: (externalId: string, params: RequestParams = {}) =>
+    employeeExternalIdDetail: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<EmployeeResponse, Error>({
         path: `/v1/employee/external_id/${externalId}`,
         method: "GET",
@@ -10600,7 +10942,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    employeeExternalIdPartialUpdate: (externalId: string, data: EmployeeUpdateRequest, params: RequestParams = {}) =>
+    employeeExternalIdPartialUpdate: (
+      externalId: string,
+      data: EmployeeUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<EmployeeResponse, Error>({
         path: `/v1/employee/external_id/${externalId}`,
         method: "PATCH",
@@ -10645,7 +10991,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    employeeEmailPartialUpdate: (email: string, data: EmployeeUpdateRequest, params: RequestParams = {}) =>
+    employeeEmailPartialUpdate: (
+      email: string,
+      data: EmployeeUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<EmployeeResponse, Error>({
         path: `/v1/employee/email/${email}`,
         method: "PATCH",
@@ -10691,7 +11041,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `403` `void` Forbidden - User does not have permission to access this endpoint
      * @response `500` `void` Server error
      */
-    updateEmploymentDetails: (employeeId: string, data: EmploymentDetailsUpdateRequest, params: RequestParams = {}) =>
+    updateEmploymentDetails: (
+      employeeId: string,
+      data: EmploymentDetailsUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<void, void>({
         path: `/v1/employee/id/${employeeId}/employment_details`,
         method: "POST",
@@ -10736,7 +11090,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `403` `void` Forbidden - User does not have permission to access this endpoint
      * @response `500` `void` Server error
      */
-    createEmploymentHistory: (employeeId: string, data: EmploymentCreateRequest, params: RequestParams = {}) =>
+    createEmploymentHistory: (
+      employeeId: string,
+      data: EmploymentCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<void, void>({
         path: `/v1/employee/id/${employeeId}/employment_history`,
         method: "POST",
@@ -10759,7 +11117,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `403` `void` Forbidden - User does not have permission to access this endpoint
      * @response `500` `void` Server error
      */
-    getEmploymentHistory: (employeeId: string, employmentId: string, params: RequestParams = {}) =>
+    getEmploymentHistory: (
+      employeeId: string,
+      employmentId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<Employment, void>({
         path: `/v1/employee/id/${employeeId}/employment_history/${employmentId}`,
         method: "GET",
@@ -10809,7 +11171,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `403` `void` Forbidden - User does not have permission to access this endpoint
      * @response `500` `void` Server error
      */
-    deleteEmploymentHistory: (employeeId: string, employmentId: string, params: RequestParams = {}) =>
+    deleteEmploymentHistory: (
+      employeeId: string,
+      employmentId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<void, void>({
         path: `/v1/employee/id/${employeeId}/employment_history/${employmentId}`,
         method: "DELETE",
@@ -10870,11 +11236,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
  * @request GET:/v1/events/query/meta
  * @secure
  * @response `200` `{
-  \** @example ["Skill","EmployeeSkill","Like","Hours"] *\
+  /** @example ["Skill","EmployeeSkill","Like","Hours"] *\/
     validTypenames?: (string)[],
-  \** @example ["INSERT","UPDATE","DELETE"] *\
+  /** @example ["INSERT","UPDATE","DELETE"] *\/
     validOperations?: (string)[],
-  \** @example 1000 *\
+  /** @example 1000 *\/
     maximumEvents?: number,
 
 }` Event query metadata
@@ -10911,7 +11277,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `400` `Error`
      * @response `500` `Error`
      */
-    experiencesCreateTraining: (data: TrainingCreateRequest, params: RequestParams = {}) =>
+    experiencesCreateTraining: (
+      data: TrainingCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<ExperienceResponse, Error>({
         path: `/v1/training`,
         method: "POST",
@@ -10976,7 +11345,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    experiencesUpdateTrainingById: (id: string, data: TrainingUpdateRequest, params: RequestParams = {}) =>
+    experiencesUpdateTrainingById: (
+      id: string,
+      data: TrainingUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<ExperienceResponse, Error>({
         path: `/v1/training/id/${id}`,
         method: "PATCH",
@@ -11020,7 +11393,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    experiencesGetTrainingByExternalId: (externalId: string, params: RequestParams = {}) =>
+    experiencesGetTrainingByExternalId: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<ExperienceResponse, Error>({
         path: `/v1/training/external_id/${externalId}`,
         method: "GET",
@@ -11070,7 +11446,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    experiencesDeleteTrainingByExternalId: (externalId: string, params: RequestParams = {}) =>
+    experiencesDeleteTrainingByExternalId: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<void, Error>({
         path: `/v1/training/external_id/${externalId}`,
         method: "DELETE",
@@ -11090,7 +11469,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `400` `Error`
      * @response `500` `Error`
      */
-    experiencesCreateEducation: (data: EducationCreateRequest, params: RequestParams = {}) =>
+    experiencesCreateEducation: (
+      data: EducationCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<ExperienceResponse, Error>({
         path: `/v1/education`,
         method: "POST",
@@ -11155,7 +11537,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    experiencesUpdateEducationById: (id: string, data: EducationUpdateRequest, params: RequestParams = {}) =>
+    experiencesUpdateEducationById: (
+      id: string,
+      data: EducationUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<ExperienceResponse, Error>({
         path: `/v1/education/id/${id}`,
         method: "PATCH",
@@ -11199,7 +11585,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    experiencesGetEducationByExternalId: (externalId: string, params: RequestParams = {}) =>
+    experiencesGetEducationByExternalId: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<ExperienceResponse, Error>({
         path: `/v1/education/external_id/${externalId}`,
         method: "GET",
@@ -11249,7 +11638,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    experiencesDeleteEducationByExternalId: (externalId: string, params: RequestParams = {}) =>
+    experiencesDeleteEducationByExternalId: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<void, Error>({
         path: `/v1/education/external_id/${externalId}`,
         method: "DELETE",
@@ -11269,7 +11661,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `400` `Error`
      * @response `500` `Error`
      */
-    experiencesCreateHistoryProject: (data: HistoryProjectCreateRequest, params: RequestParams = {}) =>
+    experiencesCreateHistoryProject: (
+      data: HistoryProjectCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<HistoryProjectResponse, Error>({
         path: `/v1/history_project`,
         method: "POST",
@@ -11312,7 +11707,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    experiencesGetHistoryProjectById: (id: string, params: RequestParams = {}) =>
+    experiencesGetHistoryProjectById: (
+      id: string,
+      params: RequestParams = {},
+    ) =>
       this.request<HistoryProjectResponse, Error>({
         path: `/v1/history_project/id/${id}`,
         method: "GET",
@@ -11334,7 +11732,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    experiencesUpdateHistoryProjectById: (id: string, data: HistoryProjectUpdateRequest, params: RequestParams = {}) =>
+    experiencesUpdateHistoryProjectById: (
+      id: string,
+      data: HistoryProjectUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<HistoryProjectResponse, Error>({
         path: `/v1/history_project/id/${id}`,
         method: "PATCH",
@@ -11358,7 +11760,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    experiencesDeleteHistoryProjectById: (id: string, params: RequestParams = {}) =>
+    experiencesDeleteHistoryProjectById: (
+      id: string,
+      params: RequestParams = {},
+    ) =>
       this.request<void, Error>({
         path: `/v1/history_project/id/${id}`,
         method: "DELETE",
@@ -11378,7 +11783,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    experiencesGetHistoryProjectByExternalId: (externalId: string, params: RequestParams = {}) =>
+    experiencesGetHistoryProjectByExternalId: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<HistoryProjectResponse, Error>({
         path: `/v1/history_project/external_id/${externalId}`,
         method: "GET",
@@ -11428,7 +11836,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    experiencesDeleteHistoryProjectByExternalId: (externalId: string, params: RequestParams = {}) =>
+    experiencesDeleteHistoryProjectByExternalId: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<void, Error>({
         path: `/v1/history_project/external_id/${externalId}`,
         method: "DELETE",
@@ -11448,7 +11859,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `400` `Error`
      * @response `500` `Error`
      */
-    experiencesCreateWorkExperience: (data: WorkExperienceCreateRequest, params: RequestParams = {}) =>
+    experiencesCreateWorkExperience: (
+      data: WorkExperienceCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<ExperienceResponse, Error>({
         path: `/v1/work_experience`,
         method: "POST",
@@ -11491,7 +11905,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    experiencesGetWorkExperienceById: (id: string, params: RequestParams = {}) =>
+    experiencesGetWorkExperienceById: (
+      id: string,
+      params: RequestParams = {},
+    ) =>
       this.request<ExperienceResponse, Error>({
         path: `/v1/work_experience/id/${id}`,
         method: "GET",
@@ -11513,7 +11930,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    experiencesUpdateWorkExperienceById: (id: string, data: WorkExperienceUpdateRequest, params: RequestParams = {}) =>
+    experiencesUpdateWorkExperienceById: (
+      id: string,
+      data: WorkExperienceUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<ExperienceResponse, Error>({
         path: `/v1/work_experience/id/${id}`,
         method: "PATCH",
@@ -11537,7 +11958,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    experiencesDeleteWorkExperienceById: (id: string, params: RequestParams = {}) =>
+    experiencesDeleteWorkExperienceById: (
+      id: string,
+      params: RequestParams = {},
+    ) =>
       this.request<void, Error>({
         path: `/v1/work_experience/id/${id}`,
         method: "DELETE",
@@ -11557,7 +11981,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    experiencesGetWorkExperienceByExternalId: (externalId: string, params: RequestParams = {}) =>
+    experiencesGetWorkExperienceByExternalId: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<ExperienceResponse, Error>({
         path: `/v1/work_experience/external_id/${externalId}`,
         method: "GET",
@@ -11607,7 +12034,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    experiencesDeleteWorkExperienceByExternalId: (externalId: string, params: RequestParams = {}) =>
+    experiencesDeleteWorkExperienceByExternalId: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<void, Error>({
         path: `/v1/work_experience/external_id/${externalId}`,
         method: "DELETE",
@@ -11716,7 +12146,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    getExperiencesByExternalId: (externalId: string, params: RequestParams = {}) =>
+    getExperiencesByExternalId: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<ExperienceResponse[], Error>({
         path: `/v1/experience/external_id/${externalId}`,
         method: "GET",
@@ -11780,9 +12213,9 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
  * @request GET:/v1/finance/projectlike/{projectlikeId}/monthly
  * @secure
  * @response `200` `{
-  \** ISO 4217 currency code for all financial values *\
+  /** ISO 4217 currency code for all financial values *\/
     currencyCode?: string,
-  \** Financial data broken down by calendar month *\
+  /** Financial data broken down by calendar month *\/
     months?: (MonthlyFinancialsMonth)[],
 
 }` Monthly financial data. Returns JSON by default, or an XLSX file when `format=xlsx` is specified.
@@ -11862,7 +12295,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `409` `Error`
      * @response `500` `Error`
      */
-    createProjectFinancialTarget: (id: string, data: FinancialTargetCreateRequest, params: RequestParams = {}) =>
+    createProjectFinancialTarget: (
+      id: string,
+      data: FinancialTargetCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<FinancialTargetResponse, Error>({
         path: `/v1/project/id/${id}/financial-target`,
         method: "POST",
@@ -11887,7 +12324,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    getProjectFinancialTargetById: (id: string, targetId: string, params: RequestParams = {}) =>
+    getProjectFinancialTargetById: (
+      id: string,
+      targetId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<FinancialTargetResponse, Error>({
         path: `/v1/project/id/${id}/financial-target/${targetId}`,
         method: "GET",
@@ -11942,7 +12383,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    deleteProjectFinancialTargetById: (id: string, targetId: string, params: RequestParams = {}) =>
+    deleteProjectFinancialTargetById: (
+      id: string,
+      targetId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<object, Error>({
         path: `/v1/project/id/${id}/financial-target/${targetId}`,
         method: "DELETE",
@@ -11964,7 +12409,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    listProjectFinancialTargetsByExternalId: (externalId: string, params: RequestParams = {}) =>
+    listProjectFinancialTargetsByExternalId: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<FinancialTargetResponse[], Error>({
         path: `/v1/project/external_id/${externalId}/financial-target`,
         method: "GET",
@@ -12018,7 +12466,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    getProjectFinancialTargetByExternalId: (externalId: string, targetId: string, params: RequestParams = {}) =>
+    getProjectFinancialTargetByExternalId: (
+      externalId: string,
+      targetId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<FinancialTargetResponse, Error>({
         path: `/v1/project/external_id/${externalId}/financial-target/${targetId}`,
         method: "GET",
@@ -12073,7 +12525,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    deleteProjectFinancialTargetByExternalId: (externalId: string, targetId: string, params: RequestParams = {}) =>
+    deleteProjectFinancialTargetByExternalId: (
+      externalId: string,
+      targetId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<object, Error>({
         path: `/v1/project/external_id/${externalId}/financial-target/${targetId}`,
         method: "DELETE",
@@ -12120,7 +12576,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `409` `Error`
      * @response `500` `Error`
      */
-    createOpportunityFinancialTarget: (id: string, data: FinancialTargetCreateRequest, params: RequestParams = {}) =>
+    createOpportunityFinancialTarget: (
+      id: string,
+      data: FinancialTargetCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<FinancialTargetResponse, Error>({
         path: `/v1/opportunity/id/${id}/financial-target`,
         method: "POST",
@@ -12145,7 +12605,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    getOpportunityFinancialTargetById: (id: string, targetId: string, params: RequestParams = {}) =>
+    getOpportunityFinancialTargetById: (
+      id: string,
+      targetId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<FinancialTargetResponse, Error>({
         path: `/v1/opportunity/id/${id}/financial-target/${targetId}`,
         method: "GET",
@@ -12200,7 +12664,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    deleteOpportunityFinancialTargetById: (id: string, targetId: string, params: RequestParams = {}) =>
+    deleteOpportunityFinancialTargetById: (
+      id: string,
+      targetId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<object, Error>({
         path: `/v1/opportunity/id/${id}/financial-target/${targetId}`,
         method: "DELETE",
@@ -12222,7 +12690,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    listOpportunityFinancialTargetsByExternalId: (externalId: string, params: RequestParams = {}) =>
+    listOpportunityFinancialTargetsByExternalId: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<FinancialTargetResponse[], Error>({
         path: `/v1/opportunity/external_id/${externalId}/financial-target`,
         method: "GET",
@@ -12276,7 +12747,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    getOpportunityFinancialTargetByExternalId: (externalId: string, targetId: string, params: RequestParams = {}) =>
+    getOpportunityFinancialTargetByExternalId: (
+      externalId: string,
+      targetId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<FinancialTargetResponse, Error>({
         path: `/v1/opportunity/external_id/${externalId}/financial-target/${targetId}`,
         method: "GET",
@@ -12331,7 +12806,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    deleteOpportunityFinancialTargetByExternalId: (externalId: string, targetId: string, params: RequestParams = {}) =>
+    deleteOpportunityFinancialTargetByExternalId: (
+      externalId: string,
+      targetId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<object, Error>({
         path: `/v1/opportunity/external_id/${externalId}/financial-target/${targetId}`,
         method: "DELETE",
@@ -12390,7 +12869,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    addFlexBalances: (data: FlexBalancePostRequest[], params: RequestParams = {}) =>
+    addFlexBalances: (
+      data: FlexBalancePostRequest[],
+      params: RequestParams = {},
+    ) =>
       this.request<FlexBalance[], Error>({
         path: `/v1/flexbalance`,
         method: "POST",
@@ -12508,18 +12990,18 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
  * @secure
  * @response `200` `{
     totals: (FlexTotalWithEmployee)[],
-  \** Total number of employees matching the filter *\
+  /** Total number of employees matching the filter *\/
     totalCount: number,
-  \** Aggregate statistics for all employees matching the filter (not just the current page) *\
+  /** Aggregate statistics for all employees matching the filter (not just the current page) *\/
     aggregates: {
-  \** Sum of flex balance in minutes for all employees matching the filter *\
+  /** Sum of flex balance in minutes for all employees matching the filter *\/
     totalFlexMinutes: number,
-  \**
+  /**
    * Average flex balance in minutes for all employees matching the filter
    * @format float
-   *\
+   *\/
     averageFlexMinutes: number,
-  \** Number of employees included in the aggregate calculation (employees with flex hours enabled) *\
+  /** Number of employees included in the aggregate calculation (employees with flex hours enabled) *\/
     employeeCount: number,
 
 },
@@ -12617,7 +13099,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    getFlexBalanceTotalByEmployeeId: (employeeId: string, params: RequestParams = {}) =>
+    getFlexBalanceTotalByEmployeeId: (
+      employeeId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<FlexSummary, Error>({
         path: `/v1/flexbalance/totals/${employeeId}`,
         method: "GET",
@@ -12661,7 +13146,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `403` `void` Forbidden - User does not have permission to access this endpoint
      * @response `500` `void` Server error
      */
-    createHrNote: (employeeId: string, data: HrNoteCreateRequest, params: RequestParams = {}) =>
+    createHrNote: (
+      employeeId: string,
+      data: HrNoteCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<void, HrNotesErrorResponse | void>({
         path: `/v1/employee/id/${employeeId}/hr_note`,
         method: "POST",
@@ -12685,7 +13174,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `void` HR note not found
      * @response `500` `void` Server error
      */
-    getHrNote: (employeeId: string, hrNoteId: string, params: RequestParams = {}) =>
+    getHrNote: (
+      employeeId: string,
+      hrNoteId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<HrNote, HrNotesErrorResponse | void>({
         path: `/v1/employee/id/${employeeId}/hr_note/${hrNoteId}`,
         method: "GET",
@@ -12708,7 +13201,12 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `void` HR note not found
      * @response `500` `void` Server error
      */
-    updateHrNote: (employeeId: string, hrNoteId: string, data: HrNoteUpdateRequest, params: RequestParams = {}) =>
+    updateHrNote: (
+      employeeId: string,
+      hrNoteId: string,
+      data: HrNoteUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<void, HrNotesErrorResponse | void>({
         path: `/v1/employee/id/${employeeId}/hr_note/${hrNoteId}`,
         method: "PATCH",
@@ -12731,7 +13229,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `void` HR note not found
      * @response `500` `void` Server error
      */
-    deleteHrNote: (employeeId: string, hrNoteId: string, params: RequestParams = {}) =>
+    deleteHrNote: (
+      employeeId: string,
+      hrNoteId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<void, void>({
         path: `/v1/employee/id/${employeeId}/hr_note/${hrNoteId}`,
         method: "DELETE",
@@ -12752,7 +13254,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `403` `void` Forbidden - User does not have permission to access this endpoint
      * @response `500` `void` Server error
      */
-    getEmployeeAdminHrInformation: (employeeId: string, params: RequestParams = {}) =>
+    getEmployeeAdminHrInformation: (
+      employeeId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<EmployeeAdminInformation, void>({
         path: `/v1/employee/id/${employeeId}/admin_hr_information`,
         method: "GET",
@@ -12818,7 +13323,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
  * @request POST:/v1/hr/custom_fields
  * @secure
  * @response `201` `{
-  \** @format uuid *\
+  /** @format uuid *\/
     id?: string,
 
 }` Successfully created
@@ -12827,7 +13332,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
  * @response `409` `Error`
  * @response `500` `void` Server error
  */
-    createHrCustomField: (data: HRCustomFieldCreate, params: RequestParams = {}) =>
+    createHrCustomField: (
+      data: HRCustomFieldCreate,
+      params: RequestParams = {},
+    ) =>
       this.request<
         {
           /** @format uuid */
@@ -12859,7 +13367,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `409` `Error`
      * @response `500` `void` Server error
      */
-    updateHrCustomField: (fieldId: string, data: HRCustomFieldUpdate, params: RequestParams = {}) =>
+    updateHrCustomField: (
+      fieldId: string,
+      data: HRCustomFieldUpdate,
+      params: RequestParams = {},
+    ) =>
       this.request<void, void | Error>({
         path: `/v1/hr/custom_fields/${fieldId}`,
         method: "PUT",
@@ -12903,7 +13415,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `403` `void` Forbidden - User does not have permission to access this endpoint
      * @response `500` `void` Server error
      */
-    getHrDocuments: (employeeId: string, documentType: "generic" | "salary-related", params: RequestParams = {}) =>
+    getHrDocuments: (
+      employeeId: string,
+      documentType: "generic" | "salary-related",
+      params: RequestParams = {},
+    ) =>
       this.request<GetHrDocumentsResponse, HrDocumentsErrorResponse | void>({
         path: `/v1/employee/id/${employeeId}/hr_document/type/${documentType}`,
         method: "GET",
@@ -12955,7 +13471,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `void` HR document not found
      * @response `500` `void` Server error
      */
-    getHrDocument: (employeeId: string, hrDocumentId: string, params: RequestParams = {}) =>
+    getHrDocument: (
+      employeeId: string,
+      hrDocumentId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<HrDocument, HrDocumentsErrorResponse | void>({
         path: `/v1/employee/id/${employeeId}/hr_document/id/${hrDocumentId}`,
         method: "GET",
@@ -13006,7 +13526,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `void` HR document not found
      * @response `500` `void` Server error
      */
-    deleteHrDocument: (employeeId: string, hrDocumentId: string, params: RequestParams = {}) =>
+    deleteHrDocument: (
+      employeeId: string,
+      hrDocumentId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<void, void>({
         path: `/v1/employee/id/${employeeId}/hr_document/id/${hrDocumentId}`,
         method: "DELETE",
@@ -13112,7 +13636,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    updateInvestment: (id: string, data: InvestmentRequest, params: RequestParams = {}) =>
+    updateInvestment: (
+      id: string,
+      data: InvestmentRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<InvestmentResponse, Error>({
         path: `/v1/finance/investment/${id}`,
         method: "PUT",
@@ -13153,7 +13681,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
  * @request GET:/v1/position
  * @secure
  * @response `200` `{
-  \** Array of managerial position objects. *\
+  /** Array of managerial position objects. *\/
     data: (ManagerialPositionResponse)[],
     pagination: PaginationInfo,
 
@@ -13228,7 +13756,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `403` `Error`
      * @response `500` `Error`
      */
-    createManagerialPosition: (data: ManagerialPositionCreateRequest, params: RequestParams = {}) =>
+    createManagerialPosition: (
+      data: ManagerialPositionCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<ManagerialPositionResponse, Error>({
         path: `/v1/position`,
         method: "POST",
@@ -13277,7 +13808,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    updateManagerialPositionById: (id: string, data: ManagerialPositionUpdateRequest, params: RequestParams = {}) =>
+    updateManagerialPositionById: (
+      id: string,
+      data: ManagerialPositionUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<ManagerialPositionResponse, Error>({
         path: `/v1/position/${id}`,
         method: "PATCH",
@@ -13343,7 +13878,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `400` `Error` Invalid request
      * @response `403` `Error` Forbidden - Administrator role required
      */
-    createOAuthClient: (data: OAuthClientCreateRequest, params: RequestParams = {}) =>
+    createOAuthClient: (
+      data: OAuthClientCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<OAuthClientWithSecret, Error>({
         path: `/v1/oauth/clients`,
         method: "POST",
@@ -13388,7 +13926,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `403` `Error` Forbidden - Administrator role required
      * @response `404` `Error` Client not found
      */
-    updateOAuthClient: (clientId: string, data: OAuthClientUpdateRequest, params: RequestParams = {}) =>
+    updateOAuthClient: (
+      clientId: string,
+      data: OAuthClientUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<OAuthClient, Error>({
         path: `/v1/oauth/clients/${clientId}`,
         method: "PUT",
@@ -13431,7 +13973,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `403` `Error` Forbidden - Administrator role required
      * @response `404` `Error` Client not found
      */
-    regenerateOAuthClientSecret: (clientId: string, params: RequestParams = {}) =>
+    regenerateOAuthClientSecret: (
+      clientId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<OAuthClientSecretResponse, Error>({
         path: `/v1/oauth/clients/${clientId}/regenerate-secret`,
         method: "POST",
@@ -13472,7 +14017,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `400` `Error` Invalid request
      * @response `403` `Error` Forbidden - Administrator role required
      */
-    updateOAuthSettings: (data: OAuthSettingsUpdateRequest, params: RequestParams = {}) =>
+    updateOAuthSettings: (
+      data: OAuthSettingsUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<OAuthSettings, Error>({
         path: `/v1/oauth/settings`,
         method: "PUT",
@@ -13587,7 +14135,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `400` `Error`
      * @response `500` `Error`
      */
-    openingIdPartialUpdate: (id: string, data: OpeningUpdateRequest, params: RequestParams = {}) =>
+    openingIdPartialUpdate: (
+      id: string,
+      data: OpeningUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<OpeningResponse, Error>({
         path: `/v1/opening/id/${id}`,
         method: "PATCH",
@@ -13633,7 +14185,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `409` `Error`
      * @response `500` `Error`
      */
-    createOpeningPrice: (id: string, data: CreatePrice, params: RequestParams = {}) =>
+    createOpeningPrice: (
+      id: string,
+      data: CreatePrice,
+      params: RequestParams = {},
+    ) =>
       this.request<PriceListItemPriceWithCurrency, Error>({
         path: `/v1/opening/${id}/price`,
         method: "POST",
@@ -13728,7 +14284,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `400` `Error`
      * @response `500` `Error`
      */
-    createOpportunity: (data: OpportunityCreateRequest, params: RequestParams = {}) =>
+    createOpportunity: (
+      data: OpportunityCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<OpportunityResponse, Error>({
         path: `/v1/opportunity`,
         method: "POST",
@@ -13773,7 +14332,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    updateOpportunityById: (id: string, data: OpportunityUpdateRequest, params: RequestParams = {}) =>
+    updateOpportunityById: (
+      id: string,
+      data: OpportunityUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<OpportunityResponse, Error>({
         path: `/v1/opportunity/id/${id}`,
         method: "PATCH",
@@ -13796,7 +14359,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    getOpportunityByExternalId: (externalId: string, params: RequestParams = {}) =>
+    getOpportunityByExternalId: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<OpportunityResponse[], Error>({
         path: `/v1/opportunity/external_id/${externalId}`,
         method: "GET",
@@ -13818,7 +14384,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `void` Returns empty object if invalid ID is provided and nothing is updated
      * @response `500` `Error`
      */
-    updateOpportunityByExternalId: (externalId: string, data: OpportunityUpdateRequest, params: RequestParams = {}) =>
+    updateOpportunityByExternalId: (
+      externalId: string,
+      data: OpportunityUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<OpportunityResponse[], Error | void>({
         path: `/v1/opportunity/external_id/${externalId}`,
         method: "PATCH",
@@ -13927,7 +14497,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    updateOtherCost: (id: string, data: OtherCostRequest, params: RequestParams = {}) =>
+    updateOtherCost: (
+      id: string,
+      data: OtherCostRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<OtherCostResponse, Error>({
         path: `/v1/finance/othercost/${id}`,
         method: "PUT",
@@ -13972,7 +14546,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `403` `void` Forbidden - User does not have permission to access this endpoint
      * @response `500` `void` Server error
      */
-    getEmployeeBasicInformation: (employeeId: string, params: RequestParams = {}) =>
+    getEmployeeBasicInformation: (
+      employeeId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<EmployeeBasicInformation, void>({
         path: `/v1/employee/id/${employeeId}/basic_information`,
         method: "GET",
@@ -13994,7 +14571,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `403` `void` Forbidden - User does not have permission to access this endpoint
      * @response `500` `void` Server error
      */
-    updateEmployeeBasicInformation: (employeeId: string, data: EmployeeBasicInformation, params: RequestParams = {}) =>
+    updateEmployeeBasicInformation: (
+      employeeId: string,
+      data: EmployeeBasicInformation,
+      params: RequestParams = {},
+    ) =>
       this.request<void, void>({
         path: `/v1/employee/id/${employeeId}/basic_information`,
         method: "POST",
@@ -14039,7 +14620,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `403` `void` Forbidden - User does not have permission to access this endpoint
      * @response `500` `void` Server error
      */
-    updateEmployeeAddress: (employeeId: string, data: EmployeeAddress, params: RequestParams = {}) =>
+    updateEmployeeAddress: (
+      employeeId: string,
+      data: EmployeeAddress,
+      params: RequestParams = {},
+    ) =>
       this.request<void, void>({
         path: `/v1/employee/id/${employeeId}/address`,
         method: "POST",
@@ -14062,7 +14647,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `403` `void` Forbidden - User does not have permission to access this endpoint
      * @response `500` `void` Server error
      */
-    getEmployeeEmergencyContact: (employeeId: string, params: RequestParams = {}) =>
+    getEmployeeEmergencyContact: (
+      employeeId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<EmployeeEmergencyContact, void>({
         path: `/v1/employee/id/${employeeId}/emergency_contact`,
         method: "GET",
@@ -14084,7 +14672,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `403` `void` Forbidden - User does not have permission to access this endpoint
      * @response `500` `void` Server error
      */
-    updateEmployeeEmergencyContact: (employeeId: string, data: EmployeeEmergencyContact, params: RequestParams = {}) =>
+    updateEmployeeEmergencyContact: (
+      employeeId: string,
+      data: EmployeeEmergencyContact,
+      params: RequestParams = {},
+    ) =>
       this.request<void, void>({
         path: `/v1/employee/id/${employeeId}/emergency_contact`,
         method: "POST",
@@ -14107,7 +14699,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `403` `void` Forbidden - User does not have permission to access this endpoint
      * @response `500` `void` Server error
      */
-    getEmployeeMedicalInformation: (employeeId: string, params: RequestParams = {}) =>
+    getEmployeeMedicalInformation: (
+      employeeId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<EmployeeMedicalInformation, void>({
         path: `/v1/employee/id/${employeeId}/medical_information`,
         method: "GET",
@@ -14156,7 +14751,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `403` `void` Forbidden - User does not have permission to access this endpoint
      * @response `500` `void` Server error
      */
-    getEmployeeOtherHrInformation: (employeeId: string, params: RequestParams = {}) =>
+    getEmployeeOtherHrInformation: (
+      employeeId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<EmployeeOtherInformation, void>({
         path: `/v1/employee/id/${employeeId}/other_hr_information`,
         method: "GET",
@@ -14544,7 +15142,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    deletePriceListItemPriceById: (priceId: string, params: RequestParams = {}) =>
+    deletePriceListItemPriceById: (
+      priceId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<void, Error>({
         path: `/v1/pricelist/prices/${priceId}`,
         method: "DELETE",
@@ -14641,7 +15242,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
  * @response `404` `Error`
  * @response `500` `Error`
  */
-    getDefaultPriceListByCurrency: (currencyCode: string, params: RequestParams = {}) =>
+    getDefaultPriceListByCurrency: (
+      currencyCode: string,
+      params: RequestParams = {},
+    ) =>
       this.request<
         {
           data?: PriceListItem[];
@@ -14873,7 +15477,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    updateProjectById: (id: string, data: ProjectUpdateRequest, params: RequestParams = {}) =>
+    updateProjectById: (
+      id: string,
+      data: ProjectUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<ProjectResponse, Error>({
         path: `/v1/project/id/${id}`,
         method: "PATCH",
@@ -14936,7 +15544,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @secure
      * @response `200` `TaskResponseWithoutPrices` Task created
      */
-    createProjectTask: (id: string, data: CreateTaskRequest, params: RequestParams = {}) =>
+    createProjectTask: (
+      id: string,
+      data: CreateTaskRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<TaskResponseWithoutPrices, any>({
         path: `/v1/project/id/${id}/task`,
         method: "POST",
@@ -14981,7 +15593,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `void` Returns empty object if invalid ID is provided and nothing is updated
      * @response `500` `Error`
      */
-    updateProjectByExternalId: (externalId: string, data: ProjectUpdateRequest, params: RequestParams = {}) =>
+    updateProjectByExternalId: (
+      externalId: string,
+      data: ProjectUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<ProjectResponse[], Error | void>({
         path: `/v1/project/external_id/${externalId}`,
         method: "PATCH",
@@ -15003,7 +15619,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    getProjectTasksByExternalId: (externalId: string, params: RequestParams = {}) =>
+    getProjectTasksByExternalId: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<TaskResponse[], Error>({
         path: `/v1/project/external_id/${externalId}/task`,
         method: "GET",
@@ -15021,7 +15640,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @secure
      * @response `200` `TaskResponseWithoutPrices` Task created
      */
-    createProjectTaskByExternalId: (externalId: string, data: CreateTaskRequest, params: RequestParams = {}) =>
+    createProjectTaskByExternalId: (
+      externalId: string,
+      data: CreateTaskRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<TaskResponseWithoutPrices, any>({
         path: `/v1/project/external_id/${externalId}/task`,
         method: "POST",
@@ -15041,7 +15664,12 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @secure
      * @response `200` `TaskResponseWithoutPrices` Task updated
      */
-    updateProjectTaskById: (id: string, taskId: string, data: UpdateTaskRequest, params: RequestParams = {}) =>
+    updateProjectTaskById: (
+      id: string,
+      taskId: string,
+      data: UpdateTaskRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<TaskResponseWithoutPrices, any>({
         path: `/v1/project/id/${id}/task/id/${taskId}`,
         method: "PATCH",
@@ -15061,7 +15689,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @secure
      * @response `200` `TaskResponseWithoutPrices` Task deleted
      */
-    deleteProjectTaskById: (id: string, taskId: string, params: RequestParams = {}) =>
+    deleteProjectTaskById: (
+      id: string,
+      taskId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<TaskResponseWithoutPrices, any>({
         path: `/v1/project/id/${id}/task/id/${taskId}`,
         method: "DELETE",
@@ -15104,7 +15736,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @secure
      * @response `200` `TaskResponseWithoutPrices` Task deleted
      */
-    deleteProjectTaskByProjectIdAndTaskExternalId: (id: string, taskExternalId: string, params: RequestParams = {}) =>
+    deleteProjectTaskByProjectIdAndTaskExternalId: (
+      id: string,
+      taskExternalId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<TaskResponseWithoutPrices, any>({
         path: `/v1/project/id/${id}/task/external_id/${taskExternalId}`,
         method: "DELETE",
@@ -15147,7 +15783,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @secure
      * @response `200` `TaskResponseWithoutPrices` Task deleted
      */
-    deleteProjectTaskByExternalId: (externalId: string, taskId: string, params: RequestParams = {}) =>
+    deleteProjectTaskByExternalId: (
+      externalId: string,
+      taskId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<TaskResponseWithoutPrices, any>({
         path: `/v1/project/external_id/${externalId}/task/id/${taskId}`,
         method: "DELETE",
@@ -15212,7 +15852,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @secure
      * @response `200` `void` Successful response
      */
-    getPriceListItemsByTaskId: (id: string, taskId: string, params: RequestParams = {}) =>
+    getPriceListItemsByTaskId: (
+      id: string,
+      taskId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<void, any>({
         path: `/v1/project/id/${id}/task/id/${taskId}/price`,
         method: "GET",
@@ -15254,7 +15898,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @secure
      * @response `200` `(TaskPriceResponse)[]` Prices retreived successfully
      */
-    getPriceListItemsByTaskExternalId: (externalId: string, taskId: string, params: RequestParams = {}) =>
+    getPriceListItemsByTaskExternalId: (
+      externalId: string,
+      taskId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<TaskPriceResponse[], any>({
         path: `/v1/project/external_id/${externalId}/task/id/${taskId}/price`,
         method: "GET",
@@ -15344,7 +15992,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @secure
      * @response `200` `(TaskPriceResponse)[]` Prices retreived successfully
      */
-    getPriceListItemsByProjectIdAndTaskExternalId: (id: string, taskExternalId: string, params: RequestParams = {}) =>
+    getPriceListItemsByProjectIdAndTaskExternalId: (
+      id: string,
+      taskExternalId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<TaskPriceResponse[], any>({
         path: `/v1/project/id/${id}/task/external_id/${taskExternalId}/price`,
         method: "GET",
@@ -15413,7 +16065,12 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @secure
      * @response `200` `void` Price deleted
      */
-    deleteProjectTaskPriceById: (id: string, taskId: string, priceId: string, params: RequestParams = {}) =>
+    deleteProjectTaskPriceById: (
+      id: string,
+      taskId: string,
+      priceId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<void, any>({
         path: `/v1/project/id/${id}/task/id/${taskId}/price/${priceId}`,
         method: "DELETE",
@@ -15640,7 +16297,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    patchOpportunitySettings: (id: string, data: ProjectSettingsUpdateRequest, params: RequestParams = {}) =>
+    patchOpportunitySettings: (
+      id: string,
+      data: ProjectSettingsUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<ProjectSettingsResponse, Error>({
         path: `/v1/opportunity/id/${id}/settings`,
         method: "PATCH",
@@ -15689,7 +16350,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    patchProjectSettings: (id: string, data: ProjectSettingsUpdateRequest, params: RequestParams = {}) =>
+    patchProjectSettings: (
+      id: string,
+      data: ProjectSettingsUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<ProjectSettingsResponse, Error>({
         path: `/v1/project/id/${id}/settings`,
         method: "PATCH",
@@ -15714,7 +16379,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `409` `Error`
      * @response `500` `Error`
      */
-    createRevenueRecognition: (data: RevenueRecognitionCreateRequest, params: RequestParams = {}) =>
+    createRevenueRecognition: (
+      data: RevenueRecognitionCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<RevenueRecognitionResponse, Error>({
         path: `/v1/revenue_recognition`,
         method: "POST",
@@ -15763,7 +16431,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `409` `Error`
      * @response `500` `Error`
      */
-    updateRevenueRecognitionById: (id: string, data: RevenueRecognitionUpdateRequest, params: RequestParams = {}) =>
+    updateRevenueRecognitionById: (
+      id: string,
+      data: RevenueRecognitionUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<RevenueRecognitionResponse, Error>({
         path: `/v1/revenue_recognition/id/${id}`,
         method: "PATCH",
@@ -15814,7 +16486,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
  * @response `404` `Error`
  * @response `500` `Error`
  */
-    getRevenueRecognitionsByProjectlikeId: (projectlikeId: string, params: RequestParams = {}) =>
+    getRevenueRecognitionsByProjectlikeId: (
+      projectlikeId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<
         {
           data?: RevenueRecognitionResponse[];
@@ -15845,7 +16520,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
  * @response `404` `Error`
  * @response `500` `Error`
  */
-    getRevenueRecognitionsByProjectlikeExternalId: (projectlikeExternalId: string, params: RequestParams = {}) =>
+    getRevenueRecognitionsByProjectlikeExternalId: (
+      projectlikeExternalId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<
         {
           data?: RevenueRecognitionResponse[];
@@ -15876,7 +16554,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
  * @response `404` `Error`
  * @response `500` `Error`
  */
-    getMonthlyRevenueRecognitionByProjectlikeId: (projectlikeId: string, params: RequestParams = {}) =>
+    getMonthlyRevenueRecognitionByProjectlikeId: (
+      projectlikeId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<
         {
           data?: MonthlyRevenueRecognitionResponse[];
@@ -15933,7 +16614,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `void` Project not found
      * @response `500` `void` Internal server error
      */
-    getWarrantyPeriodByProjectlikeId: (projectlikeId: string, params: RequestParams = {}) =>
+    getWarrantyPeriodByProjectlikeId: (
+      projectlikeId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<WarrantyPeriodResponse, void>({
         path: `/v1/revenue_recognition/projectlike/${projectlikeId}/warranty`,
         method: "GET",
@@ -16094,7 +16778,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `403` `void` Forbidden - User does not have permission to access this endpoint
      * @response `500` `void` Server error
      */
-    createEmployeeSalary: (employeeId: string, data: EmployeeSalaryCreateRequest, params: RequestParams = {}) =>
+    createEmployeeSalary: (
+      employeeId: string,
+      data: EmployeeSalaryCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<void, void>({
         path: `/v1/employee/id/${employeeId}/salary`,
         method: "POST",
@@ -16118,7 +16806,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `void` Not found - Salary not found
      * @response `500` `void` Server error
      */
-    getEmployeeSalary: (employeeId: string, salaryId: string, params: RequestParams = {}) =>
+    getEmployeeSalary: (
+      employeeId: string,
+      salaryId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<EmployeeSalary, void>({
         path: `/v1/employee/id/${employeeId}/salary/${salaryId}`,
         method: "GET",
@@ -16168,7 +16860,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `403` `void` Forbidden - User does not have permission to access this endpoint
      * @response `500` `void` Server error
      */
-    deleteEmployeeSalary: (employeeId: string, salaryId: string, params: RequestParams = {}) =>
+    deleteEmployeeSalary: (
+      employeeId: string,
+      salaryId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<void, void>({
         path: `/v1/employee/id/${employeeId}/salary/${salaryId}`,
         method: "DELETE",
@@ -16190,7 +16886,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `409` `Error`
      * @response `500` `Error`
      */
-    createScheduledFee: (data: ScheduledFeeCreateRequest, params: RequestParams = {}) =>
+    createScheduledFee: (
+      data: ScheduledFeeCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<ScheduledFeeResponse, Error>({
         path: `/v1/scheduled_fee`,
         method: "POST",
@@ -16239,7 +16938,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `409` `Error`
      * @response `500` `Error`
      */
-    patchScheduledFeeById: (id: string, data: ScheduledFeeUpdateRequest, params: RequestParams = {}) =>
+    patchScheduledFeeById: (
+      id: string,
+      data: ScheduledFeeUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<ScheduledFeeResponse, Error>({
         path: `/v1/scheduled_fee/id/${id}`,
         method: "PATCH",
@@ -16287,7 +16990,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    getScheduledFeeByExternalId: (externalId: string, params: RequestParams = {}) =>
+    getScheduledFeeByExternalId: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<ScheduledFeeResponse, Error>({
         path: `/v1/scheduled_fee/external_id/${externalId}`,
         method: "GET",
@@ -16311,7 +17017,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `409` `Error`
      * @response `500` `Error`
      */
-    patchScheduledFeeByExternalId: (externalId: string, data: ScheduledFeeUpdateRequest, params: RequestParams = {}) =>
+    patchScheduledFeeByExternalId: (
+      externalId: string,
+      data: ScheduledFeeUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<ScheduledFeeResponse, Error>({
         path: `/v1/scheduled_fee/external_id/${externalId}`,
         method: "PATCH",
@@ -16336,7 +17046,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    deleteScheduledFeeByExternalId: (externalId: string, params: RequestParams = {}) =>
+    deleteScheduledFeeByExternalId: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<ScheduledFeeDeleteResponse, Error>({
         path: `/v1/scheduled_fee/external_id/${externalId}`,
         method: "DELETE",
@@ -16362,7 +17075,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
  * @response `404` `Error`
  * @response `500` `Error`
  */
-    getScheduledFeesByProjectlikeId: (projectlikeId: string, params: RequestParams = {}) =>
+    getScheduledFeesByProjectlikeId: (
+      projectlikeId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<
         {
           data?: ScheduledFeeResponse[];
@@ -16390,7 +17106,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    getInvoiceOtherItemsByInvoiceId: (invoiceId: string, params: RequestParams = {}) =>
+    getInvoiceOtherItemsByInvoiceId: (
+      invoiceId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<InvoiceOtherItemResponse[], Error>({
         path: `/v1/scheduled_fee/invoice_other_item/invoice/${invoiceId}`,
         method: "GET",
@@ -16413,7 +17132,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    patchInvoiceOtherItemById: (id: string, data: InvoiceOtherItemUpdateRequest, params: RequestParams = {}) =>
+    patchInvoiceOtherItemById: (
+      id: string,
+      data: InvoiceOtherItemUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<InvoiceOtherItemResponse, Error>({
         path: `/v1/scheduled_fee/invoice_other_item/id/${id}`,
         method: "PATCH",
@@ -16521,7 +17244,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `ScimError`
      * @response `500` `ScimError`
      */
-    patchGroup: (id: string, data: GroupPatchRequest, params: RequestParams = {}) =>
+    patchGroup: (
+      id: string,
+      data: GroupPatchRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<void, ScimError>({
         path: `/v1/scim/Groups/${id}`,
         method: "PATCH",
@@ -16652,7 +17379,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `409` `ScimError`
      * @response `500` `ScimError`
      */
-    patchUser: (id: string, data: UserPatchRequest, params: RequestParams = {}) =>
+    patchUser: (
+      id: string,
+      data: UserPatchRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<UserResponse, ScimError>({
         path: `/v1/scim/Users/${id}`,
         method: "PATCH",
@@ -16811,7 +17542,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `void` Returns empty object if invalid ID is provided and nothing is updated
      * @response `500` `Error`
      */
-    updateSkillById: (id: string, data: SkillCreateRequest, params: RequestParams = {}) =>
+    updateSkillById: (
+      id: string,
+      data: SkillCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<SkillResponse, Error | void>({
         path: `/v1/skill/id/${id}`,
         method: "PATCH",
@@ -16877,7 +17612,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `void` Returns empty object if invalid ID is provided and nothing is updated
      * @response `500` `Error`
      */
-    updateSkillByExternalId: (externalId: string, data: SkillCreateRequest, params: RequestParams = {}) =>
+    updateSkillByExternalId: (
+      externalId: string,
+      data: SkillCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<SkillResponse, Error | void>({
         path: `/v1/skill/external_id/${externalId}`,
         method: "PATCH",
@@ -16947,7 +17686,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `409` `Error`
      * @response `500` `Error`
      */
-    createSkillTranslation: (id: string, data: SkillTranslationRequest, params: RequestParams = {}) =>
+    createSkillTranslation: (
+      id: string,
+      data: SkillTranslationRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<SkillTranslationResponse, Error>({
         path: `/v1/skill/id/${id}/translations`,
         method: "POST",
@@ -16972,7 +17715,12 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    updateSkillTranslation: (id: string, language: string, data: SkillTranslationRequest, params: RequestParams = {}) =>
+    updateSkillTranslation: (
+      id: string,
+      language: string,
+      data: SkillTranslationRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<SkillTranslationResponse, Error>({
         path: `/v1/skill/id/${id}/translations/language/${language}`,
         method: "PUT",
@@ -16997,7 +17745,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    deleteSkillTranslation: (id: string, language: string, params: RequestParams = {}) =>
+    deleteSkillTranslation: (
+      id: string,
+      language: string,
+      params: RequestParams = {},
+    ) =>
       this.request<object, Error>({
         path: `/v1/skill/id/${id}/translations/language/${language}`,
         method: "DELETE",
@@ -17042,7 +17794,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    getProjectTaskBudgetById: (id: string, taskId: string, params: RequestParams = {}) =>
+    getProjectTaskBudgetById: (
+      id: string,
+      taskId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<TaskBudget, Error>({
         path: `/v1/project/id/${id}/task/id/${taskId}/budget`,
         method: "GET",
@@ -17127,7 +17883,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    deleteProjectTaskBudgetById: (id: string, taskId: string, params: RequestParams = {}) =>
+    deleteProjectTaskBudgetById: (
+      id: string,
+      taskId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<TaskBudget, Error>({
         path: `/v1/project/id/${id}/task/id/${taskId}/budget`,
         method: "DELETE",
@@ -17266,7 +18026,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    getProjectTaskBudgetsByExternalId: (externalId: string, params: RequestParams = {}) =>
+    getProjectTaskBudgetsByExternalId: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<TaskBudget[], Error>({
         path: `/v1/project/external_id/${externalId}/task/budget`,
         method: "GET",
@@ -17289,7 +18052,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    getProjectTaskBudgetByExternalId: (externalId: string, taskId: string, params: RequestParams = {}) =>
+    getProjectTaskBudgetByExternalId: (
+      externalId: string,
+      taskId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<TaskBudget, Error>({
         path: `/v1/project/external_id/${externalId}/task/id/${taskId}/budget`,
         method: "GET",
@@ -17374,7 +18141,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    deleteProjectTaskBudgetByExternalId: (externalId: string, taskId: string, params: RequestParams = {}) =>
+    deleteProjectTaskBudgetByExternalId: (
+      externalId: string,
+      taskId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<TaskBudget, Error>({
         path: `/v1/project/external_id/${externalId}/task/id/${taskId}/budget`,
         method: "DELETE",
@@ -17624,7 +18395,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `void` Returns empty object if invalid ID is provided and nothing is updated
      * @response `500` `Error`
      */
-    updateTeamById: (id: string, data: TeamCreate, params: RequestParams = {}) =>
+    updateTeamById: (
+      id: string,
+      data: TeamCreate,
+      params: RequestParams = {},
+    ) =>
       this.request<Team, Error | void>({
         path: `/v1/team/id/${id}`,
         method: "PATCH",
@@ -17669,7 +18444,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `void` Returns empty object if invalid ID is provided and nothing is updated
      * @response `500` `Error`
      */
-    updateTeamByExternalId: (externalId: string, data: TeamCreate, params: RequestParams = {}) =>
+    updateTeamByExternalId: (
+      externalId: string,
+      data: TeamCreate,
+      params: RequestParams = {},
+    ) =>
       this.request<Team, Error | void>({
         path: `/v1/team/external_id/${externalId}`,
         method: "PATCH",
@@ -18361,7 +19140,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
  * @secure
  * @response `200` `{
     timeCard?: FullTimecardsResponse,
-  \** Time entries that were updated *\
+  /** Time entries that were updated *\/
     timeEntries?: (TimeEntryPatchResponse)[],
 
 }` Timecard status set
@@ -18968,16 +19747,16 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
  * @request POST:/v1/timesheets/by-employee/month/{month}
  * @secure
  * @response `200` `{
-  \** The organization's freeze interval setting. Determines whether timesheets are frozen on a weekly or monthly basis. *\
+  /** The organization's freeze interval setting. Determines whether timesheets are frozen on a weekly or monthly basis. *\/
     freezeInterval: FreezeInterval,
-  \**
+  /**
    * Freeze schedule for each week in the requested date range. Each entry contains the week's start date and when that week will be frozen.
    * - For monthly freeze: all weeks in the same month share the same `freezesAt` date.
    * - For weekly freeze: each week has its own `freezesAt` date.
    * - `freezesAt` is `null` when no freeze settings are configured.
-   *\
+   *\/
     weekFreezeInfo: (WeekFreezeInfo)[],
-  \** Array of employee timesheets. Each timesheet represents one employee's time reporting for a specific week. An employee may appear multiple times if the date range spans multiple weeks. *\
+  /** Array of employee timesheets. Each timesheet represents one employee's time reporting for a specific week. An employee may appear multiple times if the date range spans multiple weeks. *\/
     timecards: (FullTimecardsResponse)[],
 
 }` Timesheets matching the search criteria with freeze information.
@@ -19167,7 +19946,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `403` `Error`
      * @response `500` `Error`
      */
-    getCountryHolidaySettings: (countryCode: string, params: RequestParams = {}) =>
+    getCountryHolidaySettings: (
+      countryCode: string,
+      params: RequestParams = {},
+    ) =>
       this.request<CountryHolidaySettingsResponse, Error>({
         path: `/v1/workpackages/${countryCode}/holidays/settings`,
         method: "GET",
@@ -19309,7 +20091,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    getWorkPatternHolidayById: (countryCode: string, workPatternHolidayId: string, params: RequestParams = {}) =>
+    getWorkPatternHolidayById: (
+      countryCode: string,
+      workPatternHolidayId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<WorkPatternHoliday, Error>({
         path: `/v1/workpackages/${countryCode}/work-pattern-holidays/${workPatternHolidayId}`,
         method: "GET",
@@ -19364,7 +20150,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    deleteWorkPatternHoliday: (countryCode: string, workPatternHolidayId: string, params: RequestParams = {}) =>
+    deleteWorkPatternHoliday: (
+      countryCode: string,
+      workPatternHolidayId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<void, Error>({
         path: `/v1/workpackages/${countryCode}/work-pattern-holidays/${workPatternHolidayId}`,
         method: "DELETE",
@@ -19386,7 +20176,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `403` `Error`
      * @response `500` `Error`
      */
-    applyAllocationV2: (data: AllocationRequestV2, params: RequestParams = {}) =>
+    applyAllocationV2: (
+      data: AllocationRequestV2,
+      params: RequestParams = {},
+    ) =>
       this.request<AllocationResponseV2, Error>({
         path: `/v2/allocation`,
         method: "PUT",
@@ -19464,7 +20257,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `403` `Error`
      * @response `500` `Error`
      */
-    createBusinessUnit: (data: BusinessUnitCreateRequest, params: RequestParams = {}) =>
+    createBusinessUnit: (
+      data: BusinessUnitCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<BusinessUnitResponse, Error>({
         path: `/v2/business_units`,
         method: "POST",
@@ -19513,7 +20309,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    updateBusinessUnitById: (id: string, data: BusinessUnitUpdateRequest, params: RequestParams = {}) =>
+    updateBusinessUnitById: (
+      id: string,
+      data: BusinessUnitUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<BusinessUnitResponse, Error>({
         path: `/v2/business_units/${id}`,
         method: "PATCH",
@@ -19586,7 +20386,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `409` `Error`
      * @response `500` `Error`
      */
-    addBusinessUnitManager: (id: string, data: ManagerCreateRequest, params: RequestParams = {}) =>
+    addBusinessUnitManager: (
+      id: string,
+      data: ManagerCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<ManagerResponse, Error>({
         path: `/v2/business_units/${id}/managers`,
         method: "POST",
@@ -19643,7 +20447,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    removeBusinessUnitManager: (id: string, managerId: string, params: RequestParams = {}) =>
+    removeBusinessUnitManager: (
+      id: string,
+      managerId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<void, Error>({
         path: `/v2/business_units/${id}/managers/${managerId}`,
         method: "DELETE",
@@ -19689,7 +20497,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    addBusinessUnitMembers: (id: string, data: MembersCreateRequest, params: RequestParams = {}) =>
+    addBusinessUnitMembers: (
+      id: string,
+      data: MembersCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<MemberListResponse, Error>({
         path: `/v2/business_units/${id}/members`,
         method: "POST",
@@ -19715,7 +20527,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    syncBusinessUnitMembers: (id: string, data: MembersCreateRequest, params: RequestParams = {}) =>
+    syncBusinessUnitMembers: (
+      id: string,
+      data: MembersCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<MemberListResponse, Error>({
         path: `/v2/business_units/${id}/members`,
         method: "PUT",
@@ -19740,7 +20556,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    removeBusinessUnitMember: (id: string, memberId: string, params: RequestParams = {}) =>
+    removeBusinessUnitMember: (
+      id: string,
+      memberId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<void, Error>({
         path: `/v2/business_units/${id}/members/${memberId}`,
         method: "DELETE",
@@ -19786,7 +20606,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    addBusinessUnitOfferings: (id: string, data: OfferingsCreateRequest, params: RequestParams = {}) =>
+    addBusinessUnitOfferings: (
+      id: string,
+      data: OfferingsCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<OfferingListResponse, Error>({
         path: `/v2/business_units/${id}/offerings`,
         method: "POST",
@@ -19812,7 +20636,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    syncBusinessUnitOfferings: (id: string, data: OfferingsCreateRequest, params: RequestParams = {}) =>
+    syncBusinessUnitOfferings: (
+      id: string,
+      data: OfferingsCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<OfferingListResponse, Error>({
         path: `/v2/business_units/${id}/offerings`,
         method: "PUT",
@@ -19837,7 +20665,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    removeBusinessUnitOffering: (id: string, offeringId: string, params: RequestParams = {}) =>
+    removeBusinessUnitOffering: (
+      id: string,
+      offeringId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<void, Error>({
         path: `/v2/business_units/${id}/offerings/${offeringId}`,
         method: "DELETE",
@@ -19909,7 +20741,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `400` `Error`
      * @response `500` `Error`
      */
-    createCompanyV2: (data: CompanyCreateRequestV2, params: RequestParams = {}) =>
+    createCompanyV2: (
+      data: CompanyCreateRequestV2,
+      params: RequestParams = {},
+    ) =>
       this.request<CompanyV2, Error>({
         path: `/v2/company`,
         method: "POST",
@@ -19955,7 +20790,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `void` Returns empty object if invalid ID is provided and nothing is updated
      * @response `500` `Error`
      */
-    updateCompanyByIdV2: (id: string, data: CompanyUpdateRequestV2, params: RequestParams = {}) =>
+    updateCompanyByIdV2: (
+      id: string,
+      data: CompanyUpdateRequestV2,
+      params: RequestParams = {},
+    ) =>
       this.request<CompanyV2, Error | void>({
         path: `/v2/company/id/${id}`,
         method: "PATCH",
@@ -19978,7 +20817,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    getCompanyByExternalIdV2: (externalId: string, params: RequestParams = {}) =>
+    getCompanyByExternalIdV2: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<CompanyV2[], Error>({
         path: `/v2/company/external_id/${externalId}`,
         method: "GET",
@@ -20000,7 +20842,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    updateCompanyByExternalIdV2: (externalId: string, data: CompanyUpdateRequestV2, params: RequestParams = {}) =>
+    updateCompanyByExternalIdV2: (
+      externalId: string,
+      data: CompanyUpdateRequestV2,
+      params: RequestParams = {},
+    ) =>
       this.request<CompanyV2, Error>({
         path: `/v2/company/external_id/${externalId}`,
         method: "PATCH",
@@ -20069,7 +20915,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    deleteEmployeeByExternalIdv2: (externalId: string, params: RequestParams = {}) =>
+    deleteEmployeeByExternalIdv2: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<void, Error>({
         path: `/v2/employee/external_id/${externalId}`,
         method: "DELETE",
@@ -20163,7 +21012,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `403` `Error`
      * @response `500` `Error`
      */
-    getEmployeeBusinessCountryHistoryV2: (id: string, params: RequestParams = {}) =>
+    getEmployeeBusinessCountryHistoryV2: (
+      id: string,
+      params: RequestParams = {},
+    ) =>
       this.request<EmployeeBusinessCountryHistoryEntry[], Error>({
         path: `/v2/employee/id/${id}/business_country/history`,
         method: "GET",
@@ -20217,7 +21069,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    deleteEmployeeBusinessCountryV2: (id: string, businessCountryId: string, params: RequestParams = {}) =>
+    deleteEmployeeBusinessCountryV2: (
+      id: string,
+      businessCountryId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<void, Error>({
         path: `/v2/employee/id/${id}/business_country/${businessCountryId}`,
         method: "DELETE",
@@ -20239,7 +21095,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    patchEmployeeMarketingConsentV2: (id: string, data: MarketingConsentRequest, params: RequestParams = {}) =>
+    patchEmployeeMarketingConsentV2: (
+      id: string,
+      data: MarketingConsentRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<MarketingConsentResponse, Error>({
         path: `/v2/employee/id/${id}/marketing-consent`,
         method: "PATCH",
@@ -20265,7 +21125,10 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `409` `Error`
      * @response `500` `Error`
      */
-    createOpeningV2: (data: OpeningCreateRequestV2, params: RequestParams = {}) =>
+    createOpeningV2: (
+      data: OpeningCreateRequestV2,
+      params: RequestParams = {},
+    ) =>
       this.request<OpeningResponseV2, Error>({
         path: `/v2/opening`,
         method: "POST",
@@ -20286,11 +21149,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
  * @secure
  * @response `200` `{
     openings?: (OpeningResponseV2)[],
-  \** The total number of openings *\
+  /** The total number of openings *\/
     count?: number,
-  \** The offset number used for pagination, i.e 50 would mean to skip the first 50 entries *\
+  /** The offset number used for pagination, i.e 50 would mean to skip the first 50 entries *\/
     offset?: number,
-  \** The number of openings per page. Max is 100. *\
+  /** The number of openings per page. Max is 100. *\/
     limit?: number,
 
 }` OK
@@ -20404,7 +21267,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    updateOpeningByIdV2: (id: string, data: OpeningUpdateRequestV2, params: RequestParams = {}) =>
+    updateOpeningByIdV2: (
+      id: string,
+      data: OpeningUpdateRequestV2,
+      params: RequestParams = {},
+    ) =>
       this.request<OpeningResponseV2, Error>({
         path: `/v2/opening/id/${id}`,
         method: "PATCH",
@@ -20552,7 +21419,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    updateTeamById: (id: string, data: TeamUpdateRequest, params: RequestParams = {}) =>
+    updateTeamById: (
+      id: string,
+      data: TeamUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<TeamResponse, Error>({
         path: `/v2/teams/${id}`,
         method: "PATCH",
@@ -20625,7 +21496,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `409` `Error`
      * @response `500` `Error`
      */
-    addTeamManager: (id: string, data: ManagerCreateRequest, params: RequestParams = {}) =>
+    addTeamManager: (
+      id: string,
+      data: ManagerCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<ManagerResponse, Error>({
         path: `/v2/teams/${id}/managers`,
         method: "POST",
@@ -20652,7 +21527,12 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `409` `Error`
      * @response `500` `Error`
      */
-    updateTeamManager: (id: string, managerId: string, data: ManagerUpdateRequest, params: RequestParams = {}) =>
+    updateTeamManager: (
+      id: string,
+      managerId: string,
+      data: ManagerUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<ManagerResponse, Error>({
         path: `/v2/teams/${id}/managers/${managerId}`,
         method: "PATCH",
@@ -20677,7 +21557,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    removeTeamManager: (id: string, managerId: string, params: RequestParams = {}) =>
+    removeTeamManager: (
+      id: string,
+      managerId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<void, Error>({
         path: `/v2/teams/${id}/managers/${managerId}`,
         method: "DELETE",
@@ -20723,7 +21607,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    addTeamMembers: (id: string, data: MembersCreateRequest, params: RequestParams = {}) =>
+    addTeamMembers: (
+      id: string,
+      data: MembersCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<MemberListResponse, Error>({
         path: `/v2/teams/${id}/members`,
         method: "POST",
@@ -20749,7 +21637,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    syncTeamMembers: (id: string, data: MembersCreateRequest, params: RequestParams = {}) =>
+    syncTeamMembers: (
+      id: string,
+      data: MembersCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<MemberListResponse, Error>({
         path: `/v2/teams/${id}/members`,
         method: "PUT",
@@ -20774,7 +21666,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    removeTeamMember: (id: string, memberId: string, params: RequestParams = {}) =>
+    removeTeamMember: (
+      id: string,
+      memberId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<void, Error>({
         path: `/v2/teams/${id}/members/${memberId}`,
         method: "DELETE",
@@ -20820,7 +21716,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    addTeamOfferings: (id: string, data: OfferingsCreateRequest, params: RequestParams = {}) =>
+    addTeamOfferings: (
+      id: string,
+      data: OfferingsCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<OfferingListResponse, Error>({
         path: `/v2/teams/${id}/offerings`,
         method: "POST",
@@ -20846,7 +21746,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    syncTeamOfferings: (id: string, data: OfferingsCreateRequest, params: RequestParams = {}) =>
+    syncTeamOfferings: (
+      id: string,
+      data: OfferingsCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<OfferingListResponse, Error>({
         path: `/v2/teams/${id}/offerings`,
         method: "PUT",
@@ -20871,7 +21775,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    removeTeamOffering: (id: string, offeringId: string, params: RequestParams = {}) =>
+    removeTeamOffering: (
+      id: string,
+      offeringId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<void, Error>({
         path: `/v2/teams/${id}/offerings/${offeringId}`,
         method: "DELETE",
@@ -21089,7 +21997,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    updateCompanyById: (id: string, data: CompanyUpdateRequest, params: RequestParams = {}) =>
+    updateCompanyById: (
+      id: string,
+      data: CompanyUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<CompanyResponse, Error>({
         path: `/v3/companies/${id}`,
         method: "PATCH",
@@ -21162,7 +22074,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `409` `Error`
      * @response `500` `Error`
      */
-    addCompanyManager: (id: string, data: ManagerCreateRequest, params: RequestParams = {}) =>
+    addCompanyManager: (
+      id: string,
+      data: ManagerCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<ManagerResponse, Error>({
         path: `/v3/companies/${id}/managers`,
         method: "POST",
@@ -21189,7 +22105,12 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `409` `Error`
      * @response `500` `Error`
      */
-    updateCompanyManager: (id: string, managerId: string, data: ManagerUpdateRequest, params: RequestParams = {}) =>
+    updateCompanyManager: (
+      id: string,
+      managerId: string,
+      data: ManagerUpdateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<ManagerResponse, Error>({
         path: `/v3/companies/${id}/managers/${managerId}`,
         method: "PATCH",
@@ -21214,7 +22135,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    removeCompanyManager: (id: string, managerId: string, params: RequestParams = {}) =>
+    removeCompanyManager: (
+      id: string,
+      managerId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<void, Error>({
         path: `/v3/companies/${id}/managers/${managerId}`,
         method: "DELETE",
@@ -21260,7 +22185,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    addCompanyMembers: (id: string, data: MembersCreateRequest, params: RequestParams = {}) =>
+    addCompanyMembers: (
+      id: string,
+      data: MembersCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<MemberListResponse, Error>({
         path: `/v3/companies/${id}/members`,
         method: "POST",
@@ -21286,7 +22215,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    syncCompanyMembers: (id: string, data: MembersCreateRequest, params: RequestParams = {}) =>
+    syncCompanyMembers: (
+      id: string,
+      data: MembersCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<MemberListResponse, Error>({
         path: `/v3/companies/${id}/members`,
         method: "PUT",
@@ -21311,7 +22244,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    removeCompanyMember: (id: string, memberId: string, params: RequestParams = {}) =>
+    removeCompanyMember: (
+      id: string,
+      memberId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<void, Error>({
         path: `/v3/companies/${id}/members/${memberId}`,
         method: "DELETE",
@@ -21357,7 +22294,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    addCompanyOfferings: (id: string, data: OfferingsCreateRequest, params: RequestParams = {}) =>
+    addCompanyOfferings: (
+      id: string,
+      data: OfferingsCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<OfferingListResponse, Error>({
         path: `/v3/companies/${id}/offerings`,
         method: "POST",
@@ -21383,7 +22324,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    syncCompanyOfferings: (id: string, data: OfferingsCreateRequest, params: RequestParams = {}) =>
+    syncCompanyOfferings: (
+      id: string,
+      data: OfferingsCreateRequest,
+      params: RequestParams = {},
+    ) =>
       this.request<OfferingListResponse, Error>({
         path: `/v3/companies/${id}/offerings`,
         method: "PUT",
@@ -21408,7 +22353,11 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    removeCompanyOffering: (id: string, offeringId: string, params: RequestParams = {}) =>
+    removeCompanyOffering: (
+      id: string,
+      offeringId: string,
+      params: RequestParams = {},
+    ) =>
       this.request<void, Error>({
         path: `/v3/companies/${id}/offerings/${offeringId}`,
         method: "DELETE",
