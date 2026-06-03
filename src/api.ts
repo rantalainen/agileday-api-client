@@ -109,6 +109,41 @@ export enum LabelType {
   Staffing = "staffing",
 }
 
+/**
+ * Experience category.
+ * - WORK: paid roles outside Agileday-tracked projects.
+ * - PROJECT: project history (may carry extra detail fields).
+ * - EDUCATION: degrees, certificates, schools.
+ * - TRAINING: courses, workshops.
+ */
+export enum ExperienceTypeV2 {
+  WORK = "WORK",
+  PROJECT = "PROJECT",
+  EDUCATION = "EDUCATION",
+  TRAINING = "TRAINING",
+}
+
+/** Lifecycle status of the CV. PRIMARY is the employee's main CV for the given language. */
+export enum CvStatus {
+  DRAFT = "DRAFT",
+  PUBLISHED = "PUBLISHED",
+  PRIMARY = "PRIMARY",
+}
+
+/** Company size category. Only present for callers with write access. */
+export enum CompanySize {
+  FREELANCER = "FREELANCER",
+  SMALL = "SMALL",
+  MEDIUM = "MEDIUM",
+  LARGE = "LARGE",
+}
+
+/** Whether a company is currently usable. Defaults to ACTIVE on create. Only present for callers with write access. */
+export enum CompanyStatus {
+  ACTIVE = "ACTIVE",
+  INACTIVE = "INACTIVE",
+}
+
 /** Company type */
 export enum CompanyType {
   SUBSIDIARY = "SUBSIDIARY",
@@ -1033,6 +1068,8 @@ export interface Allocation1 {
   customerBusinessId?: string;
   /** Customer Financial Id */
   customerFinancialId?: string;
+  /** External product identifier of the task */
+  taskProductExternalId?: string | null;
 }
 
 export interface AvatarUpdateResponse {
@@ -1726,6 +1763,101 @@ export interface ErrorResponse {
   message?: string;
 }
 
+/** Represents a commercial role in the system */
+export interface CommercialRole {
+  /**
+   * Unique identifier for the commercial role
+   * @format uuid
+   */
+  id: string;
+  /**
+   * Name of the commercial role
+   * @minLength 1
+   * @maxLength 255
+   */
+  name: string;
+  /**
+   * Detailed description of the role and its responsibilities
+   * @maxLength 1000
+   */
+  description?: string | null;
+  /**
+   * Indicates whether employees with this role can self-allocate to projects.
+   * When true, employees can assign themselves to opportunities/projects
+   * without manager approval.
+   */
+  selfAllocation: boolean;
+  /**
+   * Timestamp when the role was created (ISO 8601 format in UTC)
+   * @format date-time
+   */
+  createdAt: string;
+  /**
+   * Timestamp when the role was last updated (ISO 8601 format in UTC)
+   * @format date-time
+   */
+  updatedAt: string;
+}
+
+/** Request body for creating a new commercial role */
+export interface CommercialRoleCreateRequest {
+  /**
+   * Name of the commercial role (required, must not be empty)
+   * @minLength 1
+   * @maxLength 255
+   */
+  name: string;
+  /**
+   * Detailed description of the role (optional)
+   * @maxLength 1000
+   */
+  description?: string | null;
+  /**
+   * Whether employees with this role can self-allocate to projects.
+   * Defaults to false if not provided.
+   * @default false
+   */
+  selfAllocation?: boolean;
+}
+
+/** Request body for updating an existing commercial role */
+export interface CommercialRoleUpdateRequest {
+  /**
+   * Updated name of the commercial role (required, must not be empty)
+   * @minLength 1
+   * @maxLength 255
+   */
+  name: string;
+  /**
+   * Updated description of the role (optional, can be set to null to clear)
+   * @maxLength 1000
+   */
+  description?: string | null;
+  /** Updated self-allocation setting */
+  selfAllocation?: boolean;
+}
+
+/**
+ * Request body for partially updating an existing commercial role. Any
+ * property omitted from the body is left unchanged on the stored role.
+ */
+export interface CommercialRolePatchRequest {
+  /**
+   * New name of the commercial role. If provided, must be non-empty. Omit to keep the current value.
+   * @minLength 1
+   * @maxLength 255
+   */
+  name?: string;
+  /**
+   * New description of the role. Omit to keep the current value, send a
+   * string to update, or send `null` to clear.
+   * @maxLength 1000
+   */
+  description?: string | null;
+  /** New self-allocation setting. Omit to keep the current value. */
+  selfAllocation?: boolean;
+}
+
 /**
  * An allocation record defining the allocation value starting from a specific date.
  * The allocation value applies from `startDate` until the next allocation's `startDate`.
@@ -1798,10 +1930,14 @@ export interface EmployeeWithRatesConnection {
    */
   avatarFileId?: string;
   stage?: string;
+  /** The human-readable description of the employee's stage */
+  stageDescription?: string;
   /** @format float */
   buyRate?: number;
   /** @format float */
   sellRate?: number;
+  /** Internal staffing note about this candidate. Only returned when the requesting user has the `opening:full_read` scope on the opening, or when the candidate is reading their own row (`employeeId == userId`); otherwise omitted. */
+  note?: string;
 }
 
 export interface ProjectlikeOffering {
@@ -1961,10 +2097,14 @@ export type BackendComparisonExp = Record<
  * A boolean expression for filtering
  * @example {"name":{"contains":"John"},"age":{"greater_than":25},"_and":[{"department":{"equals":"Engineering"}},{"skills":{"contains":"Go"}}],"_or":[{"title":{"equals":"Senior Developer"}},{"level":{"greater_than_equal":5}}]}
  */
-export type BackendBoolExp = Record<
-  string,
-  BackendComparisonExp | BackendBoolExp | BackendBoolExp[]
->;
+// Generated by patch-generated-api.js
+export interface BackendBoolExp {
+  [key: string]:
+    | BackendComparisonExp
+    | BackendBoolExp
+    | BackendBoolExp[];
+}
+// End of patch-generated-api.js
 
 export interface TimeEntryResponse {
   /**
@@ -2343,12 +2483,42 @@ export interface CompanyUpdateRequestV2 {
     | null;
 }
 
+/** Lean reference to the parent company. Present whenever parentId is set; absent when the company has no parent. */
+export interface CompanyParentReference {
+  /** @format uuid */
+  id: string;
+  name: string;
+}
+
+/** Manager summary inlined on CompanyResponse. The authoritative manager record (with positionId, createdAt, etc.) is available via /v3/companies/{id}/managers. */
+export interface EmbeddedManager {
+  /**
+   * Manager record ID
+   * @format uuid
+   */
+  id: string;
+  /**
+   * ID of the employee who is a manager
+   * @format uuid
+   */
+  employeeId: string;
+  /** Display name of the manager employee */
+  employeeName: string;
+  /**
+   * Avatar file ID of the manager employee, if set
+   * @format uuid
+   */
+  employeeAvatarFileId?: string;
+}
+
 export interface CompanyResponse {
   /** @format uuid */
   id: string;
   /** External identifier for integration purposes */
   externalId?: string;
   name: string;
+  /** Company type */
+  companyType?: CompanyType;
   description?: string;
   /**
    * The date from which this company became or will become active. ISO 8601 date format (YYYY-MM-DD), e.g. `2024-01-01`. Null or omitted if not applicable.
@@ -2363,15 +2533,44 @@ export interface CompanyResponse {
   /** @format uuid */
   addressId?: string;
   /**
-   * ID of the employee who leads this company
-   * @format uuid
-   */
-  leadId?: string;
-  /**
    * ID of the parent organization unit (for subsidiaries)
    * @format uuid
    */
   parentId?: string;
+  /** Lean reference to the parent company. Present whenever parentId is set; absent when the company has no parent. */
+  parent?: CompanyParentReference;
+  /** Managers assigned to this company. Visible to anyone who can view the company; ordered by createdAt ascending. */
+  managers?: EmbeddedManager[];
+  /** Whether a company is currently usable. Defaults to ACTIVE on create. Only present for callers with write access. */
+  status?: CompanyStatus;
+  /** Company size category. Only present for callers with write access. */
+  size?: CompanySize;
+  /** Country code (ISO 3166-1 alpha-2). Only present for callers with write access. */
+  countryId?: string;
+  /**
+   * Free-form location label, e.g. an HQ city. Only present for callers with write access.
+   * @maxLength 200
+   */
+  location?: string;
+  /**
+   * Business identifier (e.g. Finnish y-tunnus). Not validated. Only present for callers with write access.
+   * @maxLength 64
+   */
+  businessId?: string;
+  /**
+   * Tax code. Not validated. Only present for callers with write access.
+   * @maxLength 64
+   */
+  taxCode?: string;
+  /**
+   * Internal notes about the company. Only present for callers with write access.
+   * @maxLength 4000
+   */
+  internalNotes?: string;
+  /** Skills attached to the company. Only present for callers with write access. */
+  skills?: CompanySkillReference[];
+  /** External links attached to the company. Only present for callers with write access. */
+  externalLinks?: ExternalLinkResponse[];
   /** @format date-time */
   createdAt: string;
   /** @format date-time */
@@ -2382,6 +2581,8 @@ export interface CompanyCreateRequest {
   /** External identifier for integration purposes */
   externalId?: string;
   name: string;
+  /** Company type */
+  companyType: CompanyType;
   description?: string;
   /**
    * The date from which this company became or will become active. ISO 8601 date format (YYYY-MM-DD), e.g. `2024-01-01`. Null or omitted if not applicable.
@@ -2396,22 +2597,40 @@ export interface CompanyCreateRequest {
   /** @format uuid */
   addressId?: string;
   /**
-   * ID of the employee who leads this company
-   * @format uuid
-   */
-  leadId?: string;
-  /**
-   * ID of the parent organization unit (for subsidiaries)
+   * ID of the parent company. Must reference a company organization unit, not a team or business unit.
    * @format uuid
    */
   parentId?: string;
+  /** Whether a company is currently usable. Defaults to ACTIVE on create. Only present for callers with write access. */
+  status?: CompanyStatus;
+  /** Company size category. Only present for callers with write access. */
+  size?: CompanySize;
+  /** Country code (ISO 3166-1 alpha-2). */
+  countryId?: string;
+  /** @maxLength 200 */
+  location?: string;
+  /** @maxLength 64 */
+  businessId?: string;
+  /** @maxLength 64 */
+  taxCode?: string;
+  /** @maxLength 4000 */
+  internalNotes?: string;
 }
 
+/**
+ * PATCH semantics: omit a property to leave it unchanged. For nullable
+ * properties (description, parentId, size, countryId, location,
+ * businessId, taxCode, internalNotes), pass `null` to clear the stored
+ * value.
+ */
 export interface CompanyUpdateRequest {
   /** External identifier for integration purposes */
   externalId?: string;
   name?: string;
-  description?: string;
+  /** Company type */
+  companyType?: CompanyType;
+  /** Free-form description. Pass `null` to clear. */
+  description?: string | null;
   /**
    * The date from which this company became or will become active. ISO 8601 date format (YYYY-MM-DD), e.g. `2024-01-01`. Null or omitted if not applicable.
    * @format date
@@ -2425,15 +2644,271 @@ export interface CompanyUpdateRequest {
   /** @format uuid */
   addressId?: string;
   /**
-   * ID of the employee who leads this company
+   * ID of the parent company. Must reference a company organization unit, not a team or business unit, and cannot reference the company being updated. Pass `null` to clear (e.g. when promoting a subsidiary to a top-level company).
    * @format uuid
    */
-  leadId?: string;
+  parentId?: string | null;
+  /** Whether a company is currently usable. Defaults to ACTIVE on create. Only present for callers with write access. */
+  status?: CompanyStatus;
+  /** Company size category. Pass `null` to clear. */
+  size?: CompanySize | null;
+  /** Country code (ISO 3166-1 alpha-2). Pass `null` to clear. */
+  countryId?: string | null;
   /**
-   * ID of the parent organization unit (for subsidiaries)
+   * Free-form location label, e.g. an HQ city. Pass `null` to clear.
+   * @maxLength 200
+   */
+  location?: string | null;
+  /**
+   * Business identifier (e.g. Finnish y-tunnus). Pass `null` to clear.
+   * @maxLength 64
+   */
+  businessId?: string | null;
+  /**
+   * Tax code. Pass `null` to clear.
+   * @maxLength 64
+   */
+  taxCode?: string | null;
+  /**
+   * Internal notes about the company. Pass `null` to clear.
+   * @maxLength 4000
+   */
+  internalNotes?: string | null;
+}
+
+export interface CompanySkillReference {
+  /**
+   * Skill ID
    * @format uuid
    */
-  parentId?: string;
+  id: string;
+  /** Skill name */
+  name: string;
+}
+
+export interface CompanySkillsListResponse {
+  data: CompanySkillReference[];
+  pagination: PaginationInfo;
+}
+
+export interface CompanySkillCreateRequest {
+  /**
+   * ID of the skill to attach
+   * @format uuid
+   */
+  skillId: string;
+}
+
+export interface CompanySkillsReplaceRequest {
+  /** Full set of skill IDs that should be attached to the company. The existing list is replaced. */
+  skillIds: string[];
+}
+
+export interface ExternalLinkResponse {
+  /** @format uuid */
+  id: string;
+  /** @format uuid */
+  organizationUnitId: string;
+  /** Link URL. Always uses the http or https scheme. */
+  url: string;
+  name: string;
+  description?: string;
+  /** @format date-time */
+  createdAt: string;
+  /** @format date-time */
+  updatedAt: string;
+}
+
+export interface ExternalLinkListResponse {
+  data: ExternalLinkResponse[];
+  pagination: PaginationInfo;
+}
+
+export interface ExternalLinkCreateRequest {
+  /**
+   * Link URL. Must use the http or https scheme; other schemes (javascript, data, mailto, file, ...) are rejected.
+   * @maxLength 2048
+   */
+  url: string;
+  /** @maxLength 200 */
+  name: string;
+  /** @maxLength 1000 */
+  description?: string;
+}
+
+/**
+ * PATCH semantics: omit a property to leave it unchanged. For description,
+ * pass `null` to clear the stored value. url and name are required non-empty
+ * strings — empty values are rejected.
+ */
+export interface ExternalLinkUpdateRequest {
+  /**
+   * Link URL. Must use the http or https scheme; other schemes (javascript, data, mailto, file, ...) are rejected.
+   * @maxLength 2048
+   */
+  url?: string;
+  /** @maxLength 200 */
+  name?: string;
+  /**
+   * Free-form description. Pass `null` to clear.
+   * @maxLength 1000
+   */
+  description?: string | null;
+}
+
+export interface ExternalLinkReplaceItem {
+  /**
+   * Set to the ID of an existing link to keep that row (preserving its `id`
+   * and `createdAt`) and apply any updated `url`, `name`, or `description`.
+   * Omit for new links — a fresh row will be inserted. Any existing link
+   * whose ID is not present in the payload is deleted. An ID that does not
+   * match an existing link on this organization unit returns 404.
+   * @format uuid
+   */
+  id?: string;
+  /**
+   * Link URL. Must use the http or https scheme; other schemes (javascript, data, mailto, file, ...) are rejected.
+   * @maxLength 2048
+   */
+  url: string;
+  /** @maxLength 200 */
+  name: string;
+  /** @maxLength 1000 */
+  description?: string;
+}
+
+export interface ExternalLinksReplaceRequest {
+  /**
+   * Full set of external links that should be attached to the company.
+   * Items with an `id` matching an existing link are kept (and updated in
+   * place); items without an `id` are inserted; existing links whose ID
+   * is not present in the payload are deleted.
+   */
+  links: ExternalLinkReplaceItem[];
+}
+
+export interface CompanyManagerResponse {
+  /**
+   * Manager record ID
+   * @format uuid
+   */
+  id: string;
+  /**
+   * ID of the employee who is a manager
+   * @format uuid
+   */
+  employeeId: string;
+  /** Display name of the manager employee. Visible to anyone who can view the company. */
+  employeeName: string;
+  /**
+   * Avatar file ID of the manager employee, if set. Visible to anyone who can view the company.
+   * @format uuid
+   */
+  employeeAvatarFileId?: string;
+  /**
+   * ID of the organization unit
+   * @format uuid
+   */
+  organizationUnitId: string;
+  /**
+   * ID of the position held by this manager
+   * @format uuid
+   */
+  positionId: string;
+  /** @format date-time */
+  createdAt: string;
+  /** @format date-time */
+  updatedAt: string;
+}
+
+export interface CompanyManagerListResponse {
+  data: CompanyManagerResponse[];
+  pagination: PaginationInfo;
+}
+
+export interface CompanyMemberListResponse {
+  data: MemberResponse[];
+  pagination: PaginationInfo;
+}
+
+export interface AddedMembersResponse {
+  /** Members created by this request. Existing members are not included. */
+  data: MemberResponse[];
+}
+
+export interface CompanyOfferingResponse {
+  /**
+   * ID of the offering
+   * @format uuid
+   */
+  id: string;
+  /**
+   * ID of the organization unit
+   * @format uuid
+   */
+  organizationUnitId: string;
+  /** @format date-time */
+  createdAt: string;
+}
+
+export interface CompanyOfferingListResponse {
+  data: CompanyOfferingResponse[];
+  pagination: PaginationInfo;
+}
+
+export interface AddedOfferingsResponse {
+  /** Offerings created by this request. Existing offerings are not included. */
+  data: CompanyOfferingResponse[];
+}
+
+export interface CompanyEmployeeListResponse {
+  data: CompanyEmployee[];
+  pagination: CompanyEmployeePagination;
+}
+
+export interface CompanyEmployeePagination {
+  limit: number;
+  offset: number;
+  total: number;
+  sortBy:
+    | "name"
+    | "title"
+    | "seniority"
+    | "team"
+    | "office"
+    | "businessCountry";
+  orderBy: "asc" | "desc";
+}
+
+export interface CompanyEmployee {
+  /** @format uuid */
+  id: string;
+  name: string;
+  title?: string | null;
+  seniority?: CompanyEmployeeSeniority | null;
+  team?: CompanyEmployeeTeam | null;
+  office?: string | null;
+  businessCountry?: CompanyEmployeeBusinessCountry | null;
+}
+
+export interface CompanyEmployeeSeniority {
+  /** @format uuid */
+  id: string;
+  name: string;
+  level: number;
+}
+
+export interface CompanyEmployeeTeam {
+  /** @format uuid */
+  id: string;
+  name: string;
+}
+
+export interface CompanyEmployeeBusinessCountry {
+  /** Country ID (ISO 3166-1 alpha-2) */
+  id: string;
+  /** Country name */
+  name: string;
 }
 
 /** @example {"currency":"USD","baseCurrency":"EUR","date":"2024-06-01","rate":1.18,"source":"API"} */
@@ -2524,6 +2999,463 @@ export interface CustomerResponse {
   financialId?: string;
 }
 
+export interface CvSummary {
+  /**
+   * CV ID
+   * @format uuid
+   */
+  id: string;
+  /**
+   * Employee ID this CV belongs to
+   * @format uuid
+   */
+  employeeId: string;
+  /** Display name of the CV */
+  name: string;
+  /** Optional free-text description */
+  description?: string | null;
+  /** Lifecycle status of the CV. PRIMARY is the employee's main CV for the given language. */
+  status: CvStatus;
+  /** BCP-47 language code (e.g. "en", "fi") */
+  language: string;
+  /** Whether the CV is active (selectable in the UI) */
+  active: boolean;
+  /**
+   * ID of the CV template used for PDF rendering
+   * @format uuid
+   */
+  templateId?: string | null;
+  /**
+   * ID of the cached PDF file, if one has been generated
+   * @format uuid
+   */
+  fileId?: string | null;
+  /**
+   * Timestamp the cached PDF was rendered
+   * @format date-time
+   */
+  fileGeneratedAt?: string | null;
+  /** @format date-time */
+  createdAt: string;
+  /** @format date-time */
+  updatedAt: string;
+}
+
+export type Cv = CvSummary & {
+  /**
+   * Structured CV content. The shape mirrors the CV editor in the
+   * Agileday frontend.
+   *
+   * ## Constraints
+   *
+   * * **Unknown fields** are dropped silently by the OpenAPI binding
+   *   before they reach the server-side validator. Only fields listed
+   *   here are persisted.
+   * * **Total size** — the encoded `data` JSON must fit in 1 MiB.
+   * * **String lengths** — most string fields are capped at 256
+   *   characters. Long-text fields (`summary`,
+   *   `experience[].description`, `projects[].description`,
+   *   `projects[].contribution`, `education[].description`,
+   *   `trainings[].description`, `certificates[].description`) are
+   *   capped at 10 000 characters.
+   * * **Array sizes** — every array (languages, skills, projects,
+   *   experience, …) is capped at 200 entries. `projects[].skills` is
+   *   also capped at 200.
+   * * **IDs are unique within each array** — duplicate `id` values
+   *   in `languages`, `skills`, `projects`, etc. are rejected.
+   * * **Dates** — every date field accepts an ISO-8601 calendar date
+   *   (`YYYY-MM-DD`) or an RFC 3339 timestamp.
+   *
+   * ## Field semantics
+   *
+   * Skill ratings have three "kinds":
+   *
+   * * `coreSkills` — featured / hero skills shown prominently.
+   * * `skills` — the broader skill list (grouped per `category`).
+   * * `developmentSkills` / `managementSkills` — growth & leadership
+   *   attributes.
+   *
+   * `skillCategoryOrder` controls the rendering order of skill
+   * categories in the PDF; categories present in `skills` but absent
+   * from `skillCategoryOrder` are appended in natural order.
+   */
+  data: CvData;
+};
+
+/** @example {"name":"English CV — full","description":"Primary anonymous CV for client proposals","status":"PRIMARY","language":"en","active":true,"templateId":"0a7d2b3a-1f00-4e7e-9c39-2cf5cf2cb1b2","data":{"name":"Ada Lovelace","email":"ada@example.com","title":"Senior Software Engineer","seniority":"Senior","phoneNumber":"+44 20 1234 5678","summary":"Senior engineer with 12+ years of experience in distributed\nsystems and developer tooling. Comfortable across the stack;\nprimary focus on backend services in Go and Rust.\n","avatar":"/api/v1/file/9b85a3e0-2c66-4b27-8e93-3d0c0e2c2e58","resumeName":"Ada Lovelace","careerStartDate":"2012-08-01","skillCategoryOrder":["Backend","Frontend","Infrastructure"],"languages":[{"id":"lang-en","name":"English","rating":5,"visible":true},{"id":"lang-fi","name":"Finnish","rating":4,"visible":true}],"coreSkills":[{"id":"skill-go","name":"Go","rating":5,"visible":true,"category":"Backend","experienceMonths":84},{"id":"skill-rust","name":"Rust","rating":4,"visible":true,"category":"Backend","experienceMonths":36}],"skills":[{"id":"skill-react","name":"React","rating":3.5,"visible":true,"category":"Frontend","experienceMonths":48},{"id":"skill-tf","name":"Terraform","rating":4,"visible":true,"category":"Infrastructure","experienceMonths":60}],"developmentSkills":[{"id":"skill-arch","name":"Software Architecture","rating":4.5,"visible":true}],"managementSkills":[{"id":"skill-mentoring","name":"Mentoring","rating":4,"visible":true}],"experience":[{"id":"exp-1","from":"2018-01-01","to":"2024-06-30","title":"Senior Backend Engineer","subtitle":"Acme Cloud Oy","description":"Built and operated a multi-tenant data ingestion platform.\nDesigned the sharding strategy and led the migration from\na monolith to event-driven services.\n","visible":true,"years":6.5,"months":78}],"projects":[{"id":"proj-1","from":"2022-04-01","to":"2024-06-30","title":"Realtime billing pipeline","subtitle":"Acme Cloud Oy","role":"Tech Lead","contribution":"Owned end-to-end design; on-call rotation lead; mentored\nthree juniors.\n","description":"Streaming usage-events pipeline handling ~1M events/sec\nwith sub-second invoicing latency.\n","confidential":false,"historyProject":false,"visible":true,"skills":[{"id":"skill-go","name":"Go","rating":5,"visible":true},{"id":"skill-kafka","name":"Kafka","rating":4,"visible":true}]}],"education":[{"id":"edu-1","from":"2008-09-01","to":"2012-06-30","title":"MSc Computer Science","subtitle":"University of Helsinki","description":"Specialisation in distributed systems.","visible":true}],"trainings":[{"id":"tr-1","from":"2021-03-01","to":"2021-03-05","title":"Kubernetes Certified Application Developer","subtitle":"Linux Foundation","visible":true}],"certificates":[{"id":"cert-1","from":"2023-09-01","title":"AWS Certified Solutions Architect — Associate","subtitle":"Amazon Web Services","visible":true}]}} */
+export interface CreateCvRequest {
+  /**
+   * Display name of the CV (max 256 chars). Shown in the CV picker
+   * in the Agileday UI. Suggested format: "Anonymous CV", "English
+   * CV — full", "FI Architect CV".
+   */
+  name: string;
+  /** Optional free-text description (max 256 chars). */
+  description?: string;
+  /** Lifecycle status of the CV. PRIMARY is the employee's main CV for the given language. */
+  status?: CvStatus;
+  /**
+   * BCP-47 language code such as `"en"`, `"fi"`, `"sv"`. Used for
+   * template selection and skill-translation lookups. Defaults to
+   * `"en"` when omitted.
+   */
+  language?: string;
+  /**
+   * Whether the CV is active (selectable in the UI). Defaults to
+   * `false`.
+   */
+  active?: boolean;
+  /**
+   * ID of the CV template used for PDF rendering. Required for PDF
+   * download — if omitted, calls to `GET .../pdf` will fail until a
+   * template is assigned via PATCH.
+   * @format uuid
+   */
+  templateId?: string;
+  /**
+   * Structured CV content. The shape mirrors the CV editor in the
+   * Agileday frontend.
+   *
+   * ## Constraints
+   *
+   * * **Unknown fields** are dropped silently by the OpenAPI binding
+   *   before they reach the server-side validator. Only fields listed
+   *   here are persisted.
+   * * **Total size** — the encoded `data` JSON must fit in 1 MiB.
+   * * **String lengths** — most string fields are capped at 256
+   *   characters. Long-text fields (`summary`,
+   *   `experience[].description`, `projects[].description`,
+   *   `projects[].contribution`, `education[].description`,
+   *   `trainings[].description`, `certificates[].description`) are
+   *   capped at 10 000 characters.
+   * * **Array sizes** — every array (languages, skills, projects,
+   *   experience, …) is capped at 200 entries. `projects[].skills` is
+   *   also capped at 200.
+   * * **IDs are unique within each array** — duplicate `id` values
+   *   in `languages`, `skills`, `projects`, etc. are rejected.
+   * * **Dates** — every date field accepts an ISO-8601 calendar date
+   *   (`YYYY-MM-DD`) or an RFC 3339 timestamp.
+   *
+   * ## Field semantics
+   *
+   * Skill ratings have three "kinds":
+   *
+   * * `coreSkills` — featured / hero skills shown prominently.
+   * * `skills` — the broader skill list (grouped per `category`).
+   * * `developmentSkills` / `managementSkills` — growth & leadership
+   *   attributes.
+   *
+   * `skillCategoryOrder` controls the rendering order of skill
+   * categories in the PDF; categories present in `skills` but absent
+   * from `skillCategoryOrder` are appended in natural order.
+   */
+  data: CvData;
+}
+
+/**
+ * Partial update. Tri-state semantics:
+ *
+ * * **omit** a field → leave the column unchanged,
+ * * send an explicit **`null`** for a nullable field → clear the
+ *   column (currently `description` and `templateId`),
+ * * send a **value** → set the column.
+ *
+ * The nullable fields use the `nullable.Nullable[T]` codegen
+ * wrapper so JSON-`null` and "absent" round-trip distinctly through
+ * the API.
+ */
+export interface UpdateCvRequest {
+  name?: string;
+  description?: string | null;
+  /** Lifecycle status of the CV. PRIMARY is the employee's main CV for the given language. */
+  status?: CvStatus;
+  language?: string;
+  active?: boolean;
+  /** @format uuid */
+  templateId?: string | null;
+  /**
+   * Structured CV content. The shape mirrors the CV editor in the
+   * Agileday frontend.
+   *
+   * ## Constraints
+   *
+   * * **Unknown fields** are dropped silently by the OpenAPI binding
+   *   before they reach the server-side validator. Only fields listed
+   *   here are persisted.
+   * * **Total size** — the encoded `data` JSON must fit in 1 MiB.
+   * * **String lengths** — most string fields are capped at 256
+   *   characters. Long-text fields (`summary`,
+   *   `experience[].description`, `projects[].description`,
+   *   `projects[].contribution`, `education[].description`,
+   *   `trainings[].description`, `certificates[].description`) are
+   *   capped at 10 000 characters.
+   * * **Array sizes** — every array (languages, skills, projects,
+   *   experience, …) is capped at 200 entries. `projects[].skills` is
+   *   also capped at 200.
+   * * **IDs are unique within each array** — duplicate `id` values
+   *   in `languages`, `skills`, `projects`, etc. are rejected.
+   * * **Dates** — every date field accepts an ISO-8601 calendar date
+   *   (`YYYY-MM-DD`) or an RFC 3339 timestamp.
+   *
+   * ## Field semantics
+   *
+   * Skill ratings have three "kinds":
+   *
+   * * `coreSkills` — featured / hero skills shown prominently.
+   * * `skills` — the broader skill list (grouped per `category`).
+   * * `developmentSkills` / `managementSkills` — growth & leadership
+   *   attributes.
+   *
+   * `skillCategoryOrder` controls the rendering order of skill
+   * categories in the PDF; categories present in `skills` but absent
+   * from `skillCategoryOrder` are appended in natural order.
+   */
+  data?: CvData;
+}
+
+/**
+ * Structured CV content. The shape mirrors the CV editor in the
+ * Agileday frontend.
+ *
+ * ## Constraints
+ *
+ * * **Unknown fields** are dropped silently by the OpenAPI binding
+ *   before they reach the server-side validator. Only fields listed
+ *   here are persisted.
+ * * **Total size** — the encoded `data` JSON must fit in 1 MiB.
+ * * **String lengths** — most string fields are capped at 256
+ *   characters. Long-text fields (`summary`,
+ *   `experience[].description`, `projects[].description`,
+ *   `projects[].contribution`, `education[].description`,
+ *   `trainings[].description`, `certificates[].description`) are
+ *   capped at 10 000 characters.
+ * * **Array sizes** — every array (languages, skills, projects,
+ *   experience, …) is capped at 200 entries. `projects[].skills` is
+ *   also capped at 200.
+ * * **IDs are unique within each array** — duplicate `id` values
+ *   in `languages`, `skills`, `projects`, etc. are rejected.
+ * * **Dates** — every date field accepts an ISO-8601 calendar date
+ *   (`YYYY-MM-DD`) or an RFC 3339 timestamp.
+ *
+ * ## Field semantics
+ *
+ * Skill ratings have three "kinds":
+ *
+ * * `coreSkills` — featured / hero skills shown prominently.
+ * * `skills` — the broader skill list (grouped per `category`).
+ * * `developmentSkills` / `managementSkills` — growth & leadership
+ *   attributes.
+ *
+ * `skillCategoryOrder` controls the rendering order of skill
+ * categories in the PDF; categories present in `skills` but absent
+ * from `skillCategoryOrder` are appended in natural order.
+ */
+export interface CvData {
+  /** Person's full name. Required. Max 256 chars. */
+  name: string;
+  /** Optional contact email. Max 256 chars. */
+  email?: string;
+  /** Job title, e.g. "Senior Software Engineer". Max 256 chars. */
+  title?: string;
+  /** Seniority label, e.g. "Senior". Max 256 chars. */
+  seniority?: string;
+  /**
+   * Free-text biographical summary rendered at the top of the CV.
+   * Max 10 000 chars.
+   */
+  summary?: string;
+  /** Phone number string. Max 256 chars. */
+  phoneNumber?: string;
+  /**
+   * Either an absolute URL or a fileapi path (e.g.
+   * `/api/v1/file/<uuid>`). Fileapi references are inlined as a
+   * base64 data URI when the PDF is rendered. Max 10 000 chars.
+   */
+  avatar?: string;
+  /**
+   * Name printed in the PDF header / file name. Often equal to
+   * `name` but may be anonymised. Max 256 chars.
+   */
+  resumeName?: string;
+  /**
+   * Date the person started their career. ISO-8601 (`YYYY-MM-DD`)
+   * or RFC 3339 timestamp.
+   */
+  careerStartDate?: string;
+  /**
+   * Ordering of skill categories in the rendered PDF. Each entry
+   * is a category name that appears in `skills[].category`.
+   */
+  skillCategoryOrder?: string[];
+  /** Spoken languages with proficiency ratings. */
+  languages?: CvRating[];
+  /** Featured skills shown prominently in the PDF. */
+  coreSkills?: CvRating[];
+  /** Broader skill list, grouped by `category` in the rendered PDF. */
+  skills?: CvRating[];
+  /** Growth / personal-development competencies. */
+  developmentSkills?: CvRating[];
+  /** Leadership / management competencies. */
+  managementSkills?: CvRating[];
+  /** Work-history entries ordered newest-first. */
+  experience?: CvExperience[];
+  /** Project / assignment entries. */
+  projects?: CvProject[];
+  /** Education entries (degrees, schools). */
+  education?: CvEvent[];
+  /** Trainings, courses, workshops. */
+  trainings?: CvEvent[];
+  /** Professional certifications. */
+  certificates?: CvEvent[];
+}
+
+/**
+ * A scored attribute — used for languages, core skills, broader
+ * skills, development competencies, management competencies, and
+ * project-level skill associations.
+ *
+ * IDs must be unique within their enclosing array; rating must be
+ * between 0 and 5 (decimals like 4.5 are allowed and rendered as
+ * half-stars in the PDF).
+ */
+export interface CvRating {
+  /**
+   * Stable client-provided identifier. Must be unique within the
+   * enclosing array. Max 256 chars.
+   */
+  id: string;
+  /** Display name (e.g. "Go", "English"). Max 256 chars. */
+  name: string;
+  /**
+   * Score in the closed interval `[0, 5]`. Half ratings (e.g. 4.5)
+   * are accepted and rendered as half-stars in the PDF.
+   * @format double
+   * @min 0
+   * @max 5
+   */
+  rating: number;
+  /**
+   * Whether to show this item in the rendered PDF. Hidden items
+   * are kept in the JSON so the user can re-enable them later.
+   */
+  visible: boolean;
+  /**
+   * Optional skill category. Used in `skills[]` to group entries
+   * in the rendered PDF; `data.skillCategoryOrder` controls the
+   * display order. Max 256 chars.
+   */
+  category?: string;
+  /**
+   * Optional accumulated experience with this skill, in whole
+   * months.
+   * @min 0
+   */
+  experienceMonths?: number;
+  /** A time-bounded work-history entry. */
+  experience?: CvExperience;
+}
+
+/** A time-bounded work-history entry. */
+export interface CvExperience {
+  /** Unique within `experience[]`. Max 256 chars. */
+  id: string;
+  /** ISO-8601 (`YYYY-MM-DD`) or RFC 3339 start date. */
+  from?: string;
+  /**
+   * ISO-8601 (`YYYY-MM-DD`) or RFC 3339 end date. Omit for an
+   * ongoing role.
+   */
+  to?: string;
+  /** Role title. Required. Max 256 chars. */
+  title: string;
+  /** Free-text subtitle, typically the employer. Max 256 chars. */
+  subtitle?: string;
+  /** Free-text description of the role. Max 10 000 chars. */
+  description?: string;
+  /** Whether to render this entry in the PDF. */
+  visible: boolean;
+  /**
+   * Optional precomputed duration in years (e.g. 6.5). Some
+   * templates display this; others derive it from `from`/`to`.
+   * @format double
+   * @min 0
+   */
+  years?: number;
+  /**
+   * Optional precomputed duration in whole months.
+   * @min 0
+   */
+  months?: number;
+}
+
+/** A client / internal project the person worked on. */
+export interface CvProject {
+  /** Unique within `projects[]`. Max 256 chars. */
+  id: string;
+  /** ISO-8601 or RFC 3339 start date. */
+  from?: string;
+  /** ISO-8601 or RFC 3339 end date. Omit for ongoing projects. */
+  to?: string;
+  /** Project name. Required. Max 256 chars. */
+  title: string;
+  /** Typically the client/customer name. Max 256 chars. */
+  subtitle?: string;
+  /** Free-text description. Max 10 000 chars. */
+  description?: string;
+  /**
+   * Role on the project (e.g. "Tech Lead", "Frontend Developer").
+   * Max 256 chars.
+   */
+  role?: string;
+  /**
+   * Free-text description of the person's specific contribution.
+   * Max 10 000 chars.
+   */
+  contribution?: string;
+  /**
+   * When true, the rendered PDF anonymises customer-identifying
+   * details.
+   */
+  confidential?: boolean;
+  /**
+   * Optional flag for projects predating the current employer.
+   * Templates may render these in a separate section.
+   */
+  historyProject?: boolean;
+  /** Whether to render this entry in the PDF. */
+  visible: boolean;
+  /**
+   * Skills associated with this specific project. Capped at 200
+   * entries; each `id` must be unique within this array (it does
+   * not need to match ids in `data.skills`).
+   */
+  skills?: CvRating[];
+}
+
+/**
+ * A dated event entry shared by `education`, `trainings`, and
+ * `certificates`.
+ */
+export interface CvEvent {
+  /** Unique within its enclosing array. Max 256 chars. */
+  id: string;
+  /** ISO-8601 or RFC 3339 start date. */
+  from?: string;
+  /** ISO-8601 or RFC 3339 end date. Omit for single-day events. */
+  to?: string;
+  /**
+   * Event title (degree name, training name, certificate name).
+   * Required. Max 256 chars.
+   */
+  title: string;
+  /** School / training provider / issuing body. Max 256 chars. */
+  subtitle?: string;
+  /** Free-text description. Max 10 000 chars. */
+  description?: string;
+  /** Whether to render this entry in the PDF. */
+  visible: boolean;
+}
+
 export interface ListCVTemplateResourcesResponse {
   resources: CVTemplateResource[];
 }
@@ -2558,6 +3490,545 @@ export interface CVTemplateResourceUploadResponse {
 
 export interface CVTemplateResourceErrorResponse {
   message: string;
+}
+
+/**
+ * Per-interval actuals values for an employee. Used at the employee-aggregate level
+ * (summed across the employee's openings), the per-opening level (the employee's logged
+ * hours on a single opening), and the group-aggregate level (summed across all employees
+ * in a team / business unit / country).
+ */
+export interface EmployeeActualsInterval {
+  /**
+   * Logged hours expressed as a percentage of the employee's working capacity for the
+   * interval. allocation = logged_hours / capacity_hours × 100 (i.e. fte × 100), where
+   * capacity_hours is the country-aware per-(country, interval) figure — workdays
+   * (excluding holidays for the employee's country) × workingMinutes / 60. Two
+   * employees in the same country share the same capacity for the same interval; an
+   * employee with no current country mapping has null allocation (capacity unknown).
+   * e.g. 32h logged when capacity is 40h → 80; 8h logged when capacity is 40h → 20.
+   * At group level allocation is additive — the sum of the group's per-employee
+   * allocations (so 3 employees at 30, 40, 80 gives a group allocation of 150).
+   * Mirrors how hours and fte aggregate across the group.
+   * @format float
+   */
+  allocation?: number;
+  /**
+   * Logged hours
+   * @format float
+   */
+  hours?: number;
+  /**
+   * FTE based on logged hours (logged hours / capacity hours)
+   * @format float
+   */
+  fte?: number;
+  /**
+   * The first day in the month for this interval (only returned if intervalType is month)
+   * @format date
+   */
+  month?: string;
+  /**
+   * The week start date for this interval (only returned if intervalType is week)
+   * @format date
+   */
+  week?: string;
+  /**
+   * True when the employee's employment range does not fully cover this interval
+   * (Employee.startDate is after the interval start, or Employee.endDate is before
+   * the interval end).
+   */
+  unemployedError?: boolean;
+  /**
+   * True when the cell represents (or, at the employee-aggregate level, overlaps)
+   * a pending absence — an absence reservation where the employee is on the
+   * participant list but no ReservationContract has been created yet. Surfaces on
+   * employee-aggregate cells, group-aggregate cells, and on per-absence cells
+   * (`absences[*].actuals`). Per-opening cells use
+   * `EmployeeActualsOpeningInterval`, which omits this field, because absences are
+   * routed to `absences[]` rather than `openings[]`.
+   */
+  unapprovedAbsenceError?: boolean;
+}
+
+/**
+ * Per-interval actuals values for a single opening attributed to the employee.
+ * Distinct from `EmployeeActualsInterval` because per-opening cells never carry
+ * `unapprovedAbsenceError` — that flag describes the employee's absence state, not the
+ * opening's, and absence-typed entries are surfaced via `absences[]` (which uses the
+ * full `EmployeeActualsInterval`).
+ */
+export interface EmployeeActualsOpeningInterval {
+  /** @format float */
+  allocation?: number;
+  /** @format float */
+  hours?: number;
+  /** @format float */
+  fte?: number;
+  /** @format date */
+  month?: string;
+  /** @format date */
+  week?: string;
+  unemployedError?: boolean;
+}
+
+export interface EmployeeActualsOpening {
+  /**
+   * Reservation (opening) id
+   * @format uuid
+   */
+  id?: string;
+  /**
+   * True when the employee is the contractee on this opening (linked via
+   * ReservationContract). False when the employee is only a candidate (linked via
+   * ReservationParticipant) and the opening has no contract for them. Only contracted
+   * project openings can carry actuals data.
+   */
+  contracted?: boolean;
+  /** Opening description */
+  description?: string;
+  /** @format uuid */
+  projectlikeId?: string;
+  projectlikeName?: string;
+  /**
+   * Projectlike type for this opening. Always one of project / opportunity types;
+   * ABSENCE-typed entries surface in the response's `absences` array, not here.
+   */
+  projectlikeType?: "INTERNAL" | "EXTERNAL" | "OPPORTUNITY" | "IDLE";
+  /** Name of the customer linked to this opening's projectlike. */
+  customerName?: string;
+  /** Project stage (for non-opportunity projectlikes) */
+  projectStage?: string;
+  /** Opportunity status (for opportunity projectlikes). Opportunity openings carry no actuals data. */
+  opportunityStatus?: string;
+  /**
+   * Opportunity probability in percent (for opportunity projectlikes).
+   * @format float
+   */
+  probability?: number;
+  /**
+   * Opening start date
+   * @format date
+   */
+  startDate?: string;
+  /**
+   * Opening end date
+   * @format date
+   */
+  endDate?: string;
+  /** @format uuid */
+  roleId?: string;
+  /** Name of the opening's role */
+  roleName?: string;
+  /** @format uuid */
+  seniorityId?: string;
+  /** @format uuid */
+  regionId?: string;
+  /** Skills on this opening */
+  skills?: EmployeeActualsOpeningSkill[];
+  /** Labels attached to this opening */
+  labels?: EmployeeActualsOpeningLabel[];
+  /**
+   * Per-interval logged hours for this opening, attributed to the current employee.
+   * Keyed by date string (e.g., "2025-04-01"). Empty for opportunity openings and for
+   * openings the employee is not contracted to. Cells use
+   * `EmployeeActualsOpeningInterval` (no `unapprovedAbsenceError`).
+   */
+  actuals?: Record<string, EmployeeActualsOpeningInterval>;
+}
+
+/**
+ * An absence opening the employee is linked to. Same scalar fields as
+ * `EmployeeActualsOpening`, but `actuals` cells use the full `EmployeeActualsInterval`
+ * which carries `unapprovedAbsenceError` — true when the employee is on the
+ * participant list but no ReservationContract has been created for them.
+ */
+export type EmployeeActualsAbsence = EmployeeActualsOpening & {
+  projectlikeType?: "ABSENCE";
+  /** Per-interval logged hours for this absence opening, attributed to the current employee. */
+  actuals?: Record<string, EmployeeActualsInterval>;
+};
+
+export interface EmployeeActualsOpeningSkill {
+  /** @format uuid */
+  id?: string;
+  name?: string;
+}
+
+export interface EmployeeActualsOpeningLabel {
+  /** @format uuid */
+  id?: string;
+  name?: string;
+  description?: string;
+  category?: string;
+  color?: string;
+  labelType?: string;
+}
+
+/**
+ * Per-interval allocation values for an employee. Used at the employee-aggregate
+ * level (summed across the employee's linked openings), on absence entries
+ * (`absences[*].allocations`), and at the group-aggregate level (summed across all
+ * employees in a team / business unit / country). For per-opening cells use
+ * `EmployeeAllocationOpeningInterval` — opening cells never carry
+ * `unapprovedAbsenceError` because absences never appear in `openings[]`.
+ */
+export interface EmployeeAllocationInterval {
+  /**
+   * Allocation percentage
+   * @format float
+   */
+  allocation?: number;
+  /**
+   * Allocated hours
+   * @format float
+   */
+  hours?: number;
+  /**
+   * Allocation percentage attributable to openings where the employee is contractee
+   * @format float
+   */
+  contractedAllocation?: number;
+  /**
+   * Allocated hours attributable to openings where the employee is contractee
+   * @format float
+   */
+  contractedHours?: number;
+  /**
+   * Weighted allocation percentage (allocation * probability / 100)
+   * @format float
+   */
+  weighted?: number;
+  /**
+   * Weighted hours (hours * probability / 100)
+   * @format float
+   */
+  weightedHours?: number;
+  /**
+   * FTE (allocation / 100)
+   * @format float
+   */
+  fte?: number;
+  /**
+   * Contracted FTE (contractedAllocation / 100)
+   * @format float
+   */
+  contractedFte?: number;
+  /**
+   * Weighted FTE (weighted / 100)
+   * @format float
+   */
+  weightedFte?: number;
+  /**
+   * The first day in the month for this interval (only returned if intervalType is month)
+   * @format date
+   */
+  month?: string;
+  /**
+   * The week start date for this interval (only returned if intervalType is week)
+   * @format date
+   */
+  week?: string;
+  /**
+   * True when the employee's employment range does not fully cover this interval
+   * (Employee.startDate is after the interval start, or Employee.endDate is before
+   * the interval end).
+   */
+  unemployedError?: boolean;
+  /**
+   * True when the employee is over-allocated across all their contracted openings
+   * in this interval — i.e. their total contracted allocation exceeds 110
+   * (100% max allocation + 10% tolerance).
+   */
+  insufficientCapacityError?: boolean;
+  /**
+   * True when the cell represents (or, at the employee-aggregate level, overlaps)
+   * a pending absence — an absence reservation where the employee is on the
+   * participant list but no ReservationContract has been created yet. Surfaces on
+   * both employee-aggregate cells and on per-absence cells (`absences[*].allocations`).
+   * The underlying allocation hours from the pending absence still contribute to the
+   * totals.
+   */
+  unapprovedAbsenceError?: boolean;
+}
+
+/**
+ * Per-interval allocation values for a single opening attributed to the employee.
+ * Distinct from `EmployeeAllocationInterval` because per-opening cells never carry
+ * `unapprovedAbsenceError` — that flag describes the employee's absence state, not the
+ * opening's, and absence-typed openings are routed to `absences[]` (which uses the full
+ * `EmployeeAllocationInterval`) rather than `openings[]`.
+ */
+export interface EmployeeAllocationOpeningInterval {
+  /** @format float */
+  allocation?: number;
+  /** @format float */
+  hours?: number;
+  /** @format float */
+  contractedAllocation?: number;
+  /** @format float */
+  contractedHours?: number;
+  /** @format float */
+  weighted?: number;
+  /** @format float */
+  weightedHours?: number;
+  /** @format float */
+  fte?: number;
+  /** @format float */
+  contractedFte?: number;
+  /** @format float */
+  weightedFte?: number;
+  /** @format date */
+  month?: string;
+  /** @format date */
+  week?: string;
+  unemployedError?: boolean;
+  insufficientCapacityError?: boolean;
+}
+
+export interface EmployeeAllocationOpening {
+  /**
+   * Reservation (opening) id
+   * @format uuid
+   */
+  id?: string;
+  /**
+   * True when the employee is the contractee on this opening (linked via
+   * ReservationContract). False when the employee is only a candidate (linked via
+   * ReservationParticipant) and the opening has no contract for them.
+   */
+  contracted?: boolean;
+  /** Opening description */
+  description?: string;
+  /** @format uuid */
+  projectlikeId?: string;
+  projectlikeName?: string;
+  projectlikeType?:
+    | "INTERNAL"
+    | "EXTERNAL"
+    | "ABSENCE"
+    | "OPPORTUNITY"
+    | "IDLE";
+  /** Name of the customer linked to this opening's projectlike. */
+  customerName?: string;
+  /** Project stage (for non-opportunity projectlikes) */
+  projectStage?: string;
+  /** Opportunity status (for opportunity projectlikes) */
+  opportunityStatus?: string;
+  /**
+   * Opportunity probability in percent (for opportunity projectlikes)
+   * @format float
+   */
+  probability?: number;
+  /**
+   * Opening start date
+   * @format date
+   */
+  startDate?: string;
+  /**
+   * Opening end date
+   * @format date
+   */
+  endDate?: string;
+  /** @format uuid */
+  roleId?: string;
+  /** Name of the opening's role */
+  roleName?: string;
+  /** @format uuid */
+  seniorityId?: string;
+  /** @format uuid */
+  regionId?: string;
+  /** Skills on this opening */
+  skills?: EmployeeAllocationOpeningSkill[];
+  /**
+   * Per-interval allocation for this opening, attributed to the current employee.
+   * Keyed by date string (e.g., "2025-04-01"). Cells use
+   * `EmployeeAllocationOpeningInterval` (no `unapprovedAbsenceError`) — see the
+   * absences[] schema for the absence-flavoured variant.
+   */
+  allocations?: Record<string, EmployeeAllocationOpeningInterval>;
+}
+
+/**
+ * An ABSENCE-typed opening as it appears in `absences[]`. Identity fields are identical
+ * to `EmployeeAllocationOpening`; the only difference is that per-interval cells use
+ * the full `EmployeeAllocationInterval`, which carries `unapprovedAbsenceError` — true
+ * when the absence has no ReservationContract for the employee.
+ */
+export type EmployeeAllocationAbsence = EmployeeAllocationOpening & {
+  /** Per-interval allocation for this absence, attributed to the current employee. */
+  allocations?: Record<string, EmployeeAllocationInterval>;
+};
+
+export interface EmployeeAllocationOpeningSkill {
+  /** @format uuid */
+  id?: string;
+  name?: string;
+}
+
+/**
+ * Per-interval deviation values. Used at the employee-aggregate level (summed across
+ * the employee's contracted openings + unplanned project hours), the per-opening
+ * level, the per-projectlike level (absences / unplannedWork), and the
+ * group-aggregate level.
+ *
+ * `deviation` is signed `(logged − planned) / planned × 100`. Omitted when planned = 0
+ * (e.g. unplanned project work) — there is no plan to deviate from.
+ */
+export interface EmployeeDeviationsInterval {
+  /**
+   * Signed deviation as a percentage of planned hours: (logged − planned) / planned × 100.
+   * Omitted when planned is 0 (no plan to deviate from).
+   * @format float
+   */
+  deviation?: number;
+  /**
+   * Signed deviation in hours: logged − planned.
+   * @format float
+   */
+  deviationHours?: number;
+  /**
+   * Signed deviation as FTE: (logged − planned) / capacity_hours. capacity_hours is
+   * the country-aware per-(country, interval) figure (workdays × workingMinutes / 60).
+   * @format float
+   */
+  deviationFte?: number;
+  /**
+   * Planned (allocated) hours for this interval.
+   * @format float
+   */
+  planned?: number;
+  /**
+   * Logged hours for this interval.
+   * @format float
+   */
+  logged?: number;
+  /**
+   * First day of the month (only when intervalType=month).
+   * @format date
+   */
+  month?: string;
+  /**
+   * Week start date (only when intervalType=week).
+   * @format date
+   */
+  week?: string;
+  /** True when the employee's employment range does not fully cover this interval. */
+  unemployedError?: boolean;
+  /**
+   * True when the cell represents (or, at the employee-aggregate level, overlaps)
+   * a pending absence — an absence reservation where the employee is on the
+   * participant list but no ReservationContract has been created yet. Surfaces on
+   * employee-aggregate cells, group-aggregate cells, and on per-absence cells
+   * (`absences[*].deviations`). Per-opening cells use
+   * `EmployeeDeviationsOpeningInterval`, which omits this field.
+   */
+  unapprovedAbsenceError?: boolean;
+}
+
+/**
+ * Per-interval deviation values for a single opening attributed to the employee.
+ * Distinct from `EmployeeDeviationsInterval` because per-opening cells never carry
+ * `unapprovedAbsenceError` — that flag describes the employee's absence state, not the
+ * opening's, and absence-typed entries are surfaced via `absences[]` (which uses the
+ * full `EmployeeDeviationsInterval`).
+ */
+export interface EmployeeDeviationsOpeningInterval {
+  /** @format float */
+  deviation?: number;
+  /** @format float */
+  deviationHours?: number;
+  /** @format float */
+  deviationFte?: number;
+  /** @format float */
+  planned?: number;
+  /** @format float */
+  logged?: number;
+  /** @format date */
+  month?: string;
+  /** @format date */
+  week?: string;
+  unemployedError?: boolean;
+}
+
+/**
+ * An opening the employee is linked to, with per-interval deviation values.
+ * Both contracted openings (contracted=true, planned hours derived from the
+ * employee's allocation) and candidate-only openings (contracted=false, planned
+ * hours = 0) surface here. Candidate openings carry no meaningful deviation —
+ * they exist so the FE can render the opening in the employee's row, and their
+ * `deviations` field is omitted entirely (no per-interval cells).
+ */
+export interface EmployeeDeviationsOpening {
+  /**
+   * Reservation (opening) id
+   * @format uuid
+   */
+  id?: string;
+  /**
+   * True when the employee is the contractee on this opening (allocation rows
+   * keyed to their employee id). False when the employee is only on the participant
+   * list and the opening has no contractee yet — `planned` is 0 and the entire
+   * `deviations` map is omitted from the response.
+   */
+  contracted?: boolean;
+  description?: string;
+  /** @format uuid */
+  projectlikeId?: string;
+  projectlikeName?: string;
+  projectlikeType?: "INTERNAL" | "EXTERNAL" | "OPPORTUNITY" | "IDLE";
+  /** Name of the customer linked to this opening's projectlike. */
+  customerName?: string;
+  projectStage?: string;
+  opportunityStatus?: string;
+  /** @format float */
+  probability?: number;
+  /** @format date */
+  startDate?: string;
+  /** @format date */
+  endDate?: string;
+  /** @format uuid */
+  roleId?: string;
+  roleName?: string;
+  /** @format uuid */
+  seniorityId?: string;
+  /** @format uuid */
+  regionId?: string;
+  skills?: EmployeeDeviationsOpeningSkill[];
+  labels?: EmployeeDeviationsOpeningLabel[];
+  /**
+   * Per-interval deviation rows for this opening, keyed by date string. Cells use
+   * `EmployeeDeviationsOpeningInterval` (no `unapprovedAbsenceError`).
+   */
+  deviations?: Record<string, EmployeeDeviationsOpeningInterval>;
+}
+
+/**
+ * An absence opening the employee is linked to. Same scalar fields as
+ * `EmployeeDeviationsOpening`, but `deviations` cells use the full
+ * `EmployeeDeviationsInterval` which carries `unapprovedAbsenceError` — true when the
+ * employee is on the participant list but no ReservationContract has been created.
+ */
+export type EmployeeDeviationsAbsence = EmployeeDeviationsOpening & {
+  projectlikeType?: "ABSENCE";
+  /** Per-interval deviation rows for this absence opening, keyed by date string. */
+  deviations?: Record<string, EmployeeDeviationsInterval>;
+};
+
+export interface EmployeeDeviationsOpeningSkill {
+  /** @format uuid */
+  id?: string;
+  name?: string;
+}
+
+export interface EmployeeDeviationsOpeningLabel {
+  /** @format uuid */
+  id?: string;
+  name?: string;
+  description?: string;
+  category?: string;
+  color?: string;
+  labelType?: string;
 }
 
 export interface EmployeeCreateRequest {
@@ -2615,6 +4086,8 @@ export interface EmployeeCreateRequest {
       | "label"
       | "region";
   })[];
+  /** Staffing notes for the employee. Requires sales_admin or higher permissions. Send empty string to clear. */
+  staffingNotes?: string | null;
   AccessRoles?: (
     | "administrator"
     | "hr_admin"
@@ -2762,6 +4235,8 @@ export interface EmployeeResponse {
     id?: string;
   }[];
   employeeCosts?: EmployeeCost[];
+  /** Staffing notes for the employee (only visible to users with sales_admin or higher permissions) */
+  staffingNotes?: string | null;
   labels?: {
     /** @format uuid */
     id?: string;
@@ -2782,6 +4257,100 @@ export interface MarketingConsentResponse {
   employeeId: string;
   /** The current marketing consent status */
   marketingConsent: boolean | null;
+}
+
+export interface EmployeeResponseV2 {
+  /** @format uuid */
+  id: string;
+  /** Caller-supplied external identifier for integration mapping. */
+  externalId?: string | null;
+  name: string;
+  firstName: string;
+  lastName?: string | null;
+  salutation?: string | null;
+  /** @format email */
+  email: string;
+  phone?: string | null;
+  title?: string | null;
+  description?: string | null;
+  externalDescription?: string | null;
+  /**
+   * Use with `/api/v1/file/:id` to fetch the avatar image. The deprecated `avatar` URL field from v1 is omitted in v2.
+   * @format uuid
+   */
+  avatarFileId?: string | null;
+  office?: string | null;
+  /** Employee nationality (free text). For payroll-relevant country see `businessCountry`. */
+  nationality?: string | null;
+  /** @format date */
+  rotation?: string | null;
+  rotationDescription?: string | null;
+  dream?: string | null;
+  githubHandle?: string | null;
+  slackHandle?: string | null;
+  linkedinHandle?: string | null;
+  twitterHandle?: string | null;
+  stackOverflowHandle?: string | null;
+  /** @format date */
+  startDate?: string | null;
+  /** @format date */
+  endDate?: string | null;
+  /** @format date */
+  birthDate?: string | null;
+  /** @format date */
+  careerStartDate?: string | null;
+  disabled: boolean;
+  segment: "EMPLOYEE" | "SUBCONTRACTOR" | "RECRUIT";
+  useFlexHours: boolean;
+  /** Permission for using employee information in marketing materials. */
+  marketingConsent?: boolean | null;
+  /** @format uuid */
+  seniorityId?: string | null;
+  /** @format uuid */
+  businessUnitId?: string | null;
+  /** @format uuid */
+  companyId?: string | null;
+  /** @format uuid */
+  primaryTeamId?: string | null;
+  /** @format uuid */
+  supervisorId?: string | null;
+  /** @format uuid */
+  regionId?: string | null;
+  /** Username, primarily used in SCIM integrations. */
+  userName?: string | null;
+  /** @format date-time */
+  createdAt: string;
+  /** @format date-time */
+  updatedAt: string;
+  /**
+   * Resolved business country for the employee. Always present —
+   * falls back to the organization default when no explicit assignment exists.
+   */
+  businessCountry: EmployeeBusinessCountrySummaryV2;
+}
+
+/**
+ * Resolved business country for the employee. Always present —
+ * falls back to the organization default when no explicit assignment exists.
+ */
+export interface EmployeeBusinessCountrySummaryV2 {
+  /**
+   * Business country assignment ID. Equals the employee ID when using the organization default.
+   * @format uuid
+   */
+  id: string;
+  /** Country ID (ISO 3166-1 alpha-2). */
+  countryId: string;
+  countryName: string;
+  /** Standard working minutes per day for the country. */
+  workingMinutes: number;
+  /**
+   * Start date of the assignment. Null when using the organization default.
+   * @format date
+   */
+  startDate?: string | null;
+  /** True when the employee is using the organization default business country. */
+  isDefault: boolean;
 }
 
 export interface EmployeeBusinessCountryResponse {
@@ -2869,6 +4438,245 @@ export interface EmployeeBusinessCountryHistoryEntry {
   endDate?: string | null;
   /** Whether this entry represents the organization default */
   isDefault: boolean;
+}
+
+export interface StaffingHistoryRowV2 {
+  /**
+   * Opening ID the candidacy belongs to.
+   * @format uuid
+   */
+  openingId: string;
+  /**
+   * ID of the parent project or opportunity.
+   * @format uuid
+   */
+  projectId: string;
+  /** Name of the parent project or opportunity. */
+  projectName: string;
+  /** Type of the parent. PROJECT covers INTERNAL and EXTERNAL; ABSENCE and IDLE are excluded from the response. */
+  projectType: "PROJECT" | "OPPORTUNITY";
+  /**
+   * Customer the project is associated with. Null when the project has no customer.
+   * @format uuid
+   */
+  customerId?: string | null;
+  /** Customer name. Null when the project has no customer. */
+  customerName?: string | null;
+  /**
+   * Role required by the opening. Null when no role is set.
+   * @format uuid
+   */
+  roleId?: string | null;
+  /** Role name. Null when no role is set. */
+  roleName?: string | null;
+  /** Seniority required by the opening. Null when no seniority is set. */
+  seniorityName?: string | null;
+  /**
+   * Reservation start date. Null when not yet set.
+   * @format date
+   */
+  startDate?: string | null;
+  /**
+   * Reservation end date. Null when not yet set.
+   * @format date
+   */
+  endDate?: string | null;
+  /** OPEN — opening is still open. LOST — the parent project/opportunity was lost. FILLED — someone other than this employee was contracted. */
+  status: "OPEN" | "LOST" | "FILLED";
+  /** Tenant-configured candidate kanban stage. Omitted from the response when the caller is the employee themselves; populated when the caller has opening:full_read. */
+  candidateStage?: string | null;
+  /** Internal freetext note recorded on the candidacy. */
+  candidateNote?: string | null;
+  /**
+   * Buy rate set on the candidacy. Returned only when the caller has opening:full_read; null on self-view.
+   * @format double
+   */
+  buyRate?: number | null;
+  /**
+   * Sell rate set on the candidacy. Returned only when the caller has opening:full_read; null on self-view.
+   * @format double
+   */
+  sellRate?: number | null;
+  /** Currency code for buyRate and sellRate. Returned only when the caller has opening:full_read; null on self-view. */
+  currencyCode?: string | null;
+  /**
+   * Won/lost reason recorded on the parent project/opportunity. Typically populated when status is LOST.
+   * @format uuid
+   */
+  wonLostReasonId?: string | null;
+  /** Won/lost reason name. Typically populated when status is LOST. */
+  wonLostReasonName?: string | null;
+  /**
+   * Date the candidacy was created. This is the field the candidacy_date_from / candidacy_date_to query parameters filter on.
+   * @format date
+   */
+  candidacyCreatedAt: string;
+}
+
+export interface EmployeeProfileHealthResponse {
+  /**
+   * The employee the health row belongs to.
+   * @format uuid
+   */
+  employeeId: string;
+  /** idle = score is current; recomputing = a debounced run is scheduled or in flight; failed = the last run errored. */
+  state: "idle" | "recomputing" | "failed";
+  /**
+   * Profile health score from 0 to 100. Null until the first successful run.
+   * @min 0
+   * @max 100
+   */
+  score?: number | null;
+  /** Markdown report covering strengths and concrete improvement suggestions. */
+  description?: string | null;
+  /**
+   * When the current score was produced.
+   * @format date-time
+   */
+  computedAt?: string | null;
+  /** Identifier of the agent that produced the score (provenance). */
+  agentName?: string | null;
+  /**
+   * ADK session id of the run that produced the current score.
+   * @format uuid
+   */
+  sessionId?: string | null;
+}
+
+export interface ExperienceRowV2 {
+  /**
+   * Experience ID.
+   * @format uuid
+   */
+  id: string;
+  /** Caller-supplied external identifier for integration mapping. */
+  externalId?: string | null;
+  /**
+   * ID of the employee this experience belongs to.
+   * @format uuid
+   */
+  employeeId: string;
+  /**
+   * Experience category.
+   * - WORK: paid roles outside Agileday-tracked projects.
+   * - PROJECT: project history (may carry extra detail fields).
+   * - EDUCATION: degrees, certificates, schools.
+   * - TRAINING: courses, workshops.
+   */
+  experienceType: ExperienceTypeV2;
+  /** Title, name, or designation of the experience (e.g. degree name, training course, role title). */
+  title?: string | null;
+  /** Company, school, or organization associated with the experience. */
+  company?: string | null;
+  /** Free-form description. */
+  description?: string | null;
+  /**
+   * Start date.
+   * @format date
+   */
+  startDate?: string | null;
+  /**
+   * End date. Null if ongoing.
+   * @format date
+   */
+  endDate?: string | null;
+  /** Whether this experience is exposed on the employee's CV. */
+  visibleInCv: boolean;
+  /**
+   * Creation timestamp.
+   * @format date-time
+   */
+  createdAt: string;
+  /**
+   * Last update timestamp.
+   * @format date-time
+   */
+  updatedAt: string;
+  /** PROJECT only — whether this project is confidential. Null for non-PROJECT experiences and for projects without detail fields. */
+  confidential?: boolean | null;
+  /** PROJECT only — the challenge or problem addressed. */
+  challenge?: string | null;
+  /** PROJECT only — the contribution made to the project. */
+  contribution?: string | null;
+  /** PROJECT only — the employer or client name on the project. */
+  employer?: string | null;
+  /** PROJECT only — the outcome or result of the project. */
+  result?: string | null;
+  /** PROJECT only — the role or position held during the project. */
+  role?: string | null;
+  /** PROJECT only — the skills used or developed during the project. */
+  skills?: string | null;
+}
+
+export interface ExperienceCreateRequestV2 {
+  /** Caller-supplied external identifier for integration mapping. */
+  externalId?: string | null;
+  /**
+   * Experience category.
+   * - WORK: paid roles outside Agileday-tracked projects.
+   * - PROJECT: project history (may carry extra detail fields).
+   * - EDUCATION: degrees, certificates, schools.
+   * - TRAINING: courses, workshops.
+   */
+  experienceType: ExperienceTypeV2;
+  title?: string | null;
+  company?: string | null;
+  description?: string | null;
+  /** @format date */
+  startDate?: string | null;
+  /** @format date */
+  endDate?: string | null;
+  /** @default true */
+  visibleInCv?: boolean;
+  /** PROJECT only — ignored for non-PROJECT types. */
+  confidential?: boolean | null;
+  /** PROJECT only — ignored for non-PROJECT types. */
+  challenge?: string | null;
+  /** PROJECT only — ignored for non-PROJECT types. */
+  contribution?: string | null;
+  /** PROJECT only — ignored for non-PROJECT types. */
+  employer?: string | null;
+  /** PROJECT only — ignored for non-PROJECT types. */
+  result?: string | null;
+  /** PROJECT only — ignored for non-PROJECT types. */
+  role?: string | null;
+  /** PROJECT only — ignored for non-PROJECT types. */
+  skills?: string | null;
+}
+
+/** All fields are optional. Only fields explicitly present in the request body are updated. */
+export interface ExperienceUpdateRequestV2 {
+  externalId?: string | null;
+  /**
+   * Experience category.
+   * - WORK: paid roles outside Agileday-tracked projects.
+   * - PROJECT: project history (may carry extra detail fields).
+   * - EDUCATION: degrees, certificates, schools.
+   * - TRAINING: courses, workshops.
+   */
+  experienceType?: ExperienceTypeV2;
+  title?: string | null;
+  company?: string | null;
+  description?: string | null;
+  /** @format date */
+  startDate?: string | null;
+  /** @format date */
+  endDate?: string | null;
+  visibleInCv?: boolean;
+  /** PROJECT only — ignored for non-PROJECT types. */
+  confidential?: boolean | null;
+  /** PROJECT only — ignored for non-PROJECT types. */
+  challenge?: string | null;
+  /** PROJECT only — ignored for non-PROJECT types. */
+  contribution?: string | null;
+  /** PROJECT only — ignored for non-PROJECT types. */
+  employer?: string | null;
+  /** PROJECT only — ignored for non-PROJECT types. */
+  result?: string | null;
+  /** PROJECT only — ignored for non-PROJECT types. */
+  role?: string | null;
+  /** PROJECT only — ignored for non-PROJECT types. */
+  skills?: string | null;
 }
 
 export interface OnboardingResponsibleEmployee {
@@ -4325,6 +6133,37 @@ export interface OpeningUpdateRequest {
   relationships?: OpeningRelationshipUpsertData[];
 }
 
+export interface OpeningPriceByCurrency {
+  currencyCode: string;
+  prices: OpeningPriceInterval[];
+}
+
+export interface OpeningPriceInterval {
+  /** @format double */
+  price: number | null;
+  /** @format date */
+  startDate?: string | null;
+  /** @format date */
+  endDate?: string | null;
+  /** Whether this price comes from a price set directly on the opening */
+  isOpeningPrice: boolean;
+  /** Whether this price comes from a project-specific or selected price list */
+  isPriceListPrice: boolean;
+  /** Whether this price comes from the global default price list */
+  isDefaultPrice: boolean;
+}
+
+export interface PutOpeningPricesRequest {
+  prices: OpeningPricePoint[];
+}
+
+export interface OpeningPricePoint {
+  /** @format double */
+  price: number;
+  /** @format date */
+  startDate?: string | null;
+}
+
 export interface PriceListItemPriceWithCurrency {
   /** @format uuid */
   id?: string;
@@ -4348,11 +6187,11 @@ export interface OpeningResponseV2 {
   lostAt?: string | null;
   allocations?: Allocation[];
   billable?: boolean;
-  candidates?: EmployeeWithRatesConnection[];
+  candidates?: OpeningCandidateV2[];
   /** The commercial model (billing type) for the opening */
   commercialModel?: "TIME_MATERIALS" | "FIXED_PRICE" | null;
-  /** The contractee assigned to this opening */
-  contractee?: EmployeeConnection;
+  /** The contractee assigned to this opening, including their CV visibility flag. */
+  contractee?: ContracteeResponseV2;
   createdAt?: string;
   /** @format uuid */
   customerId?: string;
@@ -4382,7 +6221,7 @@ export interface OpeningResponseV2 {
   interested?: EmployeeConnection[];
   labels?: LabeledAsConnection[];
   language?: string;
-  openingPrices?: PriceWithCurrency[];
+  openingPrices?: OpeningPriceWithCurrency[];
   openingVisibleForCompanies?: CompanyCommon[];
   probability?: number;
   /** @format uuid */
@@ -4430,12 +6269,55 @@ export interface OpeningResponseV2 {
   startDate?: string;
   /** The status of the opening (if staffing feature is enabled) */
   status?: string;
+  /** The human-readable description of the opening's status */
+  statusDescription?: string;
   /** These only apply to partner companies and subcontractors. Difference Between visibility options HIDDEN: The opening is hidden from partner companies and subcontractors. ALL: The opening is visible to all companies and subcontractors. PARTNER: The opening is visible to all partner companies. SELECTED_PARTNER: The opening is visible to selected partner companies. Look reservationVisibleCompanies. SUBCONTRACTOR: The opening is visible to all subcontractors which are not in partner companies. */
   subcontractorVisibility?: SubcontractorVisibility;
   updatedAt?: string;
   /** The current workdays of the opening */
   workdays?: number;
   workType?: string;
+  /**
+   * The target opening this opening is staged to merge into, hydrated inline
+   * with its allocations and prices. Only populated on single-opening GETs,
+   * not on list responses.
+   */
+  mergeTarget?: MergeTargetOpening | null;
+  _permission?: OpeningPermission;
+  /**
+   * Employees shortlisted for this opening. Present only when the caller
+   * holds the staffing-team permission required to read shortlist data;
+   * omitted otherwise. An empty array means "no shortlisted employees";
+   * absence of the field means "you cannot see this data."
+   */
+  shortlisted?: OpeningStaffingEntryV2[];
+  /**
+   * Employees marked unsuitable for this opening. Present only when the
+   * caller holds the staffing-team permission required to read this
+   * data; omitted otherwise. Absence vs empty array distinguishes
+   * permission-denied from no-data.
+   */
+  unsuitable?: OpeningStaffingEntryV2[];
+}
+
+/**
+ * Trimmed projection of an opening exposed only as the target of another opening's
+ * merge link. Holds the fields the merge dialog reads — id for FK, role for matching,
+ * contractee/candidates for staffing transfer, allocations + prices for extension math.
+ */
+export interface MergeTargetOpening {
+  /** @format uuid */
+  id: string;
+  /** @format uuid */
+  roleId?: string | null;
+  roleName?: string | null;
+  /** The allocation mode of the opening */
+  allocationMode?: AllocationModeEnum;
+  allocations?: Allocation[];
+  openingPrices?: OpeningPriceWithCurrency[];
+  /** The contractee assigned to an opening. */
+  contractee?: ContracteeResponseV2 | null;
+  candidates?: OpeningCandidateV2[];
 }
 
 export interface OpeningCreateRequestV2 {
@@ -4478,6 +6360,15 @@ export interface OpeningCreateRequestV2 {
   labelIds?: string[];
   /** The language requirement for the opening */
   language?: string;
+  /**
+   * Optional. Sets this opening's merge target link at creation. The link is
+   * read-only after creation and surfaces only via the embedded mergeTarget
+   * object on GET responses — there is no PATCH support and no uuid form on
+   * reads. Used by the project-merge pre-stage flow to point a synthesized
+   * source opening at an existing target opening.
+   * @format uuid
+   */
+  mergeTargetReservationId?: string;
   /** The probability of the opening */
   probability?: number;
   /**
@@ -4602,15 +6493,9 @@ export interface OpeningCandidateInput {
   id: string;
   /** The status of the candidate (e.g., CANDIDATE, CONFIRMED) */
   status?: string;
-  /**
-   * The buy rate for this candidate
-   * @format float
-   */
+  /** The buy rate for this candidate */
   buyRate?: number;
-  /**
-   * The sell rate for this candidate
-   * @format float
-   */
+  /** The sell rate for this candidate */
   sellRate?: number;
 }
 
@@ -4626,6 +6511,413 @@ export interface OpeningSkillInput {
    * @max 5
    */
   proficiency?: number | null;
+}
+
+export interface CandidateResponseV2 {
+  /**
+   * The ID of the employee
+   * @format uuid
+   */
+  id?: string;
+  email?: string;
+  name?: string;
+  /**
+   * File ID for the employee's avatar image
+   * @format uuid
+   */
+  avatarFileId?: string;
+  /** The candidate stage of the candidate */
+  stage?: string;
+  /** The human-readable description of the candidate's stage */
+  stageDescription?: string;
+  /** The buy rate for this candidate */
+  buyRate?: number;
+  /** The sell rate for this candidate */
+  sellRate?: number;
+  /**
+   * Internal freetext note about this candidate
+   * @maxLength 1000
+   */
+  note?: string;
+}
+
+export interface CandidateCreateRequestV2 {
+  /**
+   * The ID of the employee to add as candidate
+   * @format uuid
+   */
+  employeeId: string;
+  /** The candidate status of the candidate */
+  status?: string;
+  /** The buy rate for this candidate */
+  buyRate?: number;
+  /** The sell rate for this candidate */
+  sellRate?: number;
+}
+
+export interface ReservationShortlistedEntryV2 {
+  /** @format uuid */
+  id: string;
+  /** @format uuid */
+  reservationId: string;
+  /** @format uuid */
+  employeeId: string;
+  /** @format date-time */
+  createdAt: string;
+  /** @format date-time */
+  updatedAt: string;
+}
+
+export interface ReservationShortlistedCreateRequestV2 {
+  /**
+   * The ID of the employee to shortlist
+   * @format uuid
+   */
+  employeeId: string;
+}
+
+export interface ReservationUnsuitableEntryV2 {
+  /** @format uuid */
+  id: string;
+  /** @format uuid */
+  reservationId: string;
+  /** @format uuid */
+  employeeId: string;
+  /** @format date-time */
+  createdAt: string;
+  /** @format date-time */
+  updatedAt: string;
+}
+
+export interface ReservationUnsuitableCreateRequestV2 {
+  /**
+   * The ID of the employee to mark unsuitable
+   * @format uuid
+   */
+  employeeId: string;
+}
+
+/**
+ * Employee tied to an opening through one of the staffing relations
+ * (candidate, shortlisted, or unsuitable). The base shape carries
+ * identity, timestamps and — when the caller has the appropriate
+ * opening scope — internal rate and note fields. Rate/note fields
+ * are OMITTED (not null) when the scope gate denies them.
+ */
+export interface OpeningStaffingEntryV2 {
+  /**
+   * Employee id.
+   * @format uuid
+   */
+  id: string;
+  name: string;
+  email: string;
+  /** @format uuid */
+  avatarFileId?: string | null;
+  /**
+   * Internal staffing note about this employee on this opening. Returned only when the caller has `opening:full_read` on the opening or is the subject employee. Sourced from CandidateNote when present.
+   * @maxLength 1000
+   */
+  note?: string | null;
+  /** Buy rate from the candidate row for this (opening, employee) pair, if a candidate row exists. Returned only when the caller has `opening:full_read` on the opening. */
+  buyRate?: number | null;
+  /** Sell rate from the candidate row. Same gate as buyRate. */
+  sellRate?: number | null;
+  /** @format date-time */
+  createdAt: string;
+  /** @format date-time */
+  updatedAt: string;
+}
+
+/**
+ * Employee on the opening's candidates list. Extends
+ * OpeningStaffingEntryV2 with candidate-specific stage information.
+ */
+export type OpeningCandidateV2 = OpeningStaffingEntryV2 & {
+  /** Candidate stage (e.g. CANDIDATE, CONFIRMED, DECLINED). Null when no stage has been assigned; not gated by opening:full_read — returned whenever the candidate record is visible. */
+  stage?: string | null;
+  /** Human-readable stage label. */
+  stageDescription?: string | null;
+};
+
+/**
+ * Aggregated kanban board view for one opening. Combines the data
+ * previously fetched separately as candidates, shortlisted,
+ * unsuitable, interested, contractee, kanban statuses, and likes.
+ */
+export interface StaffingBoardResponseV2 {
+  /**
+   * The ID of the opening this board belongs to.
+   * @format uuid
+   */
+  openingId: string;
+  /**
+   * Type of the parent projectlike. Drives lane visibility on the
+   * frontend (e.g. the Contracted lane is hidden for opportunities).
+   * ABSENCE is never returned — the endpoint refuses absences with 404.
+   */
+  projectlikeType: "INTERNAL" | "EXTERNAL" | "OPPORTUNITY" | "IDLE";
+  /**
+   * All configured candidate kanban statuses for the tenant, in
+   * display order. Inlined so the board renders from a single
+   * request without a separate call to /v2/candidate/statuses.
+   */
+  statuses: CandidateKanbanStatusV2[];
+  /**
+   * One row per employee with any relation to this opening
+   * (contractee, candidate, shortlisted, unsuitable, interested).
+   * Each employee appears at most once; relation fields on the row
+   * indicate which buckets they belong to.
+   */
+  employees: StaffingBoardEmployeeV2[];
+}
+
+/**
+ * A single employee with all of their relations to this opening
+ * attached. The frontend buckets each row into a kanban lane based
+ * on the relation fields below.
+ */
+export interface StaffingBoardEmployeeV2 {
+  /**
+   * The ID of the employee.
+   * @format uuid
+   */
+  employeeId: string;
+  /** Display name of the employee. */
+  name: string;
+  /** Work email address of the employee. */
+  email?: string;
+  /**
+   * File ID for the employee's avatar image. Null when the employee
+   * has not set an avatar.
+   * @format uuid
+   */
+  avatarFileId?: string | null;
+  /**
+   * Seniority level of the employee. Null when no seniority is set
+   * on the employee.
+   */
+  seniority?: {
+    /**
+     * The ID of the seniority.
+     * @format uuid
+     */
+    id?: string;
+    /** Display name of the seniority. */
+    name?: string;
+  } | null;
+  /**
+   * Timestamp when this employee was set as the opening's
+   * contractee. Null when the employee is not the contractee.
+   * @format date-time
+   */
+  contractedAt?: string | null;
+  /**
+   * Candidate-specific fields when this employee has a
+   * ReservationParticipant row on the opening. Null when the
+   * employee appears on the board only via shortlisted, unsuitable,
+   * interested, or contracted relations.
+   */
+  candidate?: StaffingBoardCandidateV2;
+  /**
+   * Timestamp when this employee was added to the opening's
+   * shortlist. Null when no shortlisted relation exists.
+   * @format date-time
+   */
+  shortlistedAt?: string | null;
+  /**
+   * Timestamp when this employee was marked unsuitable for the
+   * opening. Null when no unsuitable relation exists.
+   * @format date-time
+   */
+  unsuitableAt?: string | null;
+  /**
+   * Timestamp when this employee expressed interest in the opening.
+   * Null when the employee has not expressed interest.
+   * @format date-time
+   */
+  interestedAt?: string | null;
+  /**
+   * This employee's own staffing preference for this opening
+   * (recorded via the show-opening preferences flow): true = thumbs
+   * up, false = thumbs down, null = no preference recorded. The UI
+   * renders this as a single tri-state thumb on the employee's
+   * card; no aggregate count is shown.
+   */
+  liked?: boolean | null;
+}
+
+/**
+ * Candidate-specific fields for an employee that has a
+ * ReservationParticipant row on the opening.
+ */
+export type StaffingBoardCandidateV2 = {
+  /**
+   * Current candidate kanban status. Matches one of the entries in
+   * StaffingBoardResponseV2.statuses[].status. Null when the
+   * ReservationParticipant row has no kanban sub-status set.
+   */
+  status?: string | null;
+  /**
+   * Buy rate agreed for this candidate, in the opening's currency.
+   * Null when no buy rate has been set.
+   */
+  buyRate?: number | null;
+  /**
+   * Sell rate agreed for this candidate, in the opening's currency.
+   * Null when no sell rate has been set.
+   */
+  sellRate?: number | null;
+  /**
+   * Internal staffing note about this candidate. Null when no note
+   * has been recorded.
+   */
+  note?: string | null;
+  /**
+   * Timestamp when this employee was added as a candidate on the
+   * opening.
+   * @format date-time
+   */
+  addedAt: string;
+} | null;
+
+export interface CandidateUpdateRequestV2 {
+  /** The candidate status of the candidate */
+  status?: string | null;
+  /** The buy rate for this candidate */
+  buyRate?: number | null;
+  /** The sell rate for this candidate */
+  sellRate?: number | null;
+}
+
+export interface CandidateNoteCreateRequestV2 {
+  /**
+   * The ID of the employee the note is about
+   * @format uuid
+   */
+  employeeId: string;
+  /**
+   * Internal freetext note about this candidate. Empty strings are accepted; use the DELETE endpoint to remove the note row entirely.
+   * @maxLength 1000
+   */
+  note: string;
+}
+
+export interface CandidateNoteResponseV2 {
+  /** @format uuid */
+  employeeId: string;
+  note: string;
+  /** @format date-time */
+  createdAt: string;
+  /** @format date-time */
+  updatedAt: string;
+}
+
+/** The contractee assigned to an opening. */
+export interface ContracteeResponseV2 {
+  /**
+   * The ID of the employee
+   * @format uuid
+   */
+  id?: string;
+  /** Work email of the employee */
+  email?: string;
+  /** Display name of the employee */
+  name?: string;
+  /**
+   * File ID for the employee's avatar image
+   * @format uuid
+   */
+  avatarFileId?: string;
+  /** Whether this contractee is shown on CV exports generated for this opening. Defaults to true. */
+  visibleInCv?: boolean;
+}
+
+export interface ContracteeCreateRequestV2 {
+  /**
+   * The ID of the employee to add as contractee
+   * @format uuid
+   */
+  employeeId: string;
+  /** Optional. Whether the new contractee is shown on CV exports for this opening. Defaults to true when omitted. */
+  visibleInCv?: boolean;
+}
+
+/**
+ * Patch body for updating a contractee on an opening. Only fields present
+ * in the body are updated.
+ */
+export interface ContracteeUpdateRequestV2 {
+  /** Optional. When provided, sets whether the contractee is shown on CV exports for this opening. */
+  visibleInCv?: boolean;
+}
+
+export interface OpeningKanbanStatusV2 {
+  /** The status identifier */
+  status: string;
+  /** The display order of this status */
+  order: number;
+  /** Custom display name for this status (tenant-configurable) */
+  description?: string | null;
+  /** Whether this status is system-defined and cannot be removed */
+  fixed: boolean;
+  /** The funnel stage this status belongs to */
+  funnel?: string | null;
+  /** The probability percentage associated with this funnel stage */
+  funnelProbability?: number | null;
+  /** Whether a subcontractor in this status can see the opening */
+  visibleToSubcontractors: boolean;
+}
+
+export interface CandidateKanbanStatusV2 {
+  /** The status identifier (e.g. INTERESTED, CANDIDATE, CONTRACTED) */
+  status: string;
+  /** The display order of this status */
+  order: number;
+  /** Custom display name for this status (tenant-configurable) */
+  description?: string | null;
+  /** Whether this status is system-defined and cannot be removed */
+  fixed: boolean;
+  /** Whether a subcontractor in this status can see the opening */
+  visibleToSubcontractors: boolean;
+}
+
+export interface OpeningPriceWithCurrency {
+  /**
+   * The unique identifier of the price
+   * @format uuid
+   */
+  id?: string;
+  /** The price of the task */
+  price?: number;
+  /**
+   * The start date of the price
+   * @format date
+   */
+  startDate?: string;
+  /** Whether the price is the default price */
+  isDefault?: boolean;
+  /** Format ISO 4217 */
+  currencyCode?: string;
+}
+
+export interface OpeningPermission {
+  /** Whether the user can update the opening */
+  canUpdate?: boolean;
+  /** Whether the user can delete the opening */
+  canDelete?: boolean;
+  /** Whether the user can manage candidates on the opening */
+  canManageCandidates?: boolean;
+  /** Whether the user can manage contractees on the opening */
+  canManageContractees?: boolean;
+  /** Whether the user can manage candidate status and rates on the opening */
+  canManageCandidateStatus?: boolean;
+  /** Whether the user can view the opening prices */
+  canViewOpeningPrices?: boolean;
+  /** Whether the user can view the subcontractor data */
+  canViewSubcoData?: boolean;
+  /** Whether the user can view the opening changelog */
+  canViewChangelog?: boolean;
 }
 
 export interface OpportunityCreateRequest {
@@ -5025,6 +7317,177 @@ export interface PriceListItemPriceUpdate {
   startDate?: string | null;
 }
 
+export interface ProjectlikeOpeningsResponseV2 {
+  openings?: ProjectlikeOpeningV2[];
+  /** The interval type used for grouping allocations and candidate availability */
+  intervalType?: "week" | "month";
+}
+
+/**
+ * An opening with per-interval allocation data. Includes either a contractee or
+ * candidates with their per-interval availability (when no contractee is assigned).
+ * Only openings that have allocation during the requested date range are returned.
+ */
+export interface ProjectlikeOpeningV2 {
+  /** @format uuid */
+  id?: string;
+  /** @format uuid */
+  roleId?: string;
+  roleName?: string;
+  /** @format uuid */
+  seniorityId?: string;
+  seniorityName?: string;
+  /** @format date */
+  startDate?: string;
+  /** @format date */
+  endDate?: string;
+  /** The staffing status of the opening */
+  status?: string;
+  probability?: number;
+  /** The allocation mode of the opening */
+  allocationMode?: AllocationModeEnum;
+  billable?: boolean;
+  description?: string;
+  workType?: string;
+  /** The region of the opening */
+  region?: {
+    /** @format uuid */
+    id?: string;
+    name?: string;
+  };
+  skills?: RequirementSkillConnection[];
+  labels?: LabeledAsConnection[];
+  /**
+   * Per-interval allocation for this opening, keyed by date string (e.g., "2026-04-01").
+   * Uses the same calculation logic as calculateNormalizedAllocations.
+   */
+  allocation?: Record<string, OpeningAllocationInterval>;
+  /** The contractee assigned to this opening (mutually exclusive with candidates) */
+  contractee?: EmployeeConnection;
+  /** Candidates for this opening, each with per-interval availability. Only populated when there is no contractee. */
+  candidates?: CandidateWithAvailabilityV2[];
+  /** The opening this opening is staged to merge into (from mergeTargetReservationId). Subject to scope visibility. */
+  connectedTargetOpening?: ConnectedOpeningV2;
+  /** Openings that have this opening as their merge target (inverse of mergeTargetReservationId). Subject to scope visibility. */
+  connectedSourceOpenings?: ConnectedOpeningV2[];
+  _permissions?: ProjectlikeOpeningPermission;
+}
+
+/** A reference to an opening connected via merge target/source, with its projectlike context and per-interval allocation across the opening's full lifetime. */
+export interface ConnectedOpeningV2 {
+  /** @format uuid */
+  id?: string;
+  /** @format uuid */
+  projectlikeId?: string;
+  projectlikeName?: string;
+  /**
+   * Per-interval allocation for the connected opening across its full lifetime,
+   * keyed by date string (e.g., "2026-04-01"). Uses the same interval type as the parent request.
+   */
+  allocation?: Record<string, OpeningAllocationInterval>;
+}
+
+/** Allocation data for an opening in a single interval. */
+export interface OpeningAllocationInterval {
+  /**
+   * Total allocation percentage for this opening in this interval.
+   * @format float
+   */
+  total?: number;
+  /**
+   * Probability-weighted allocation.
+   * @format float
+   */
+  weighted?: number;
+  /**
+   * Contracted allocation (non-zero only when the opening has a contractee).
+   * @format float
+   */
+  contracted?: number;
+  /** @format float */
+  totalHours?: number;
+  /** @format float */
+  weightedHours?: number;
+  /** @format float */
+  contractedHours?: number;
+  /**
+   * Working hours for this interval.
+   * @format float
+   */
+  workingHours?: number;
+  /** @format float */
+  totalFte?: number;
+  /** @format float */
+  weightedFte?: number;
+  /** @format float */
+  contractedFte?: number;
+}
+
+/** A candidate with their per-interval availability across all their openings. */
+export interface CandidateWithAvailabilityV2 {
+  /** @format uuid */
+  id?: string;
+  name?: string;
+  email?: string;
+  /** @format uuid */
+  avatarFileId?: string;
+  /**
+   * Per-interval availability for this candidate across all their openings,
+   * keyed by date string (e.g., "2026-04-01"). Uses the same logic as
+   * calculateNormalizedAvailability / calculateAvailabilityByRange.
+   */
+  availability?: Record<string, CandidateAvailabilityInterval>;
+}
+
+/** A candidate's availability for a single interval. */
+export interface CandidateAvailabilityInterval {
+  /**
+   * Total allocation across all the candidate's openings in this interval.
+   * @format float
+   */
+  total?: number;
+  /** Whether the candidate is employed during this interval. */
+  employed?: boolean;
+  /**
+   * Probability-weighted allocation summed across openings.
+   * @format float
+   */
+  weighted?: number;
+  /**
+   * Allocation from contracted openings only.
+   * @format float
+   */
+  contracted?: number;
+  /** @format float */
+  totalHours?: number;
+  /** @format float */
+  weightedHours?: number;
+  /** @format float */
+  contractedHours?: number;
+  /**
+   * The candidate's working hours for this interval (from their country's work calendar).
+   * @format float
+   */
+  workingHours?: number;
+  /** @format float */
+  totalFte?: number;
+  /** @format float */
+  weightedFte?: number;
+  /** @format float */
+  contractedFte?: number;
+}
+
+export interface ProjectlikeOpeningPermission {
+  /** Whether the user can update the opening */
+  canUpdate?: boolean;
+  /** Whether the user can delete the opening */
+  canDelete?: boolean;
+  /** Whether the user can manage candidates on the opening */
+  canManageCandidates?: boolean;
+  /** Whether the user can manage contractees on the opening */
+  canManageContractees?: boolean;
+}
+
 export interface ProjectCreateRequest {
   externalId?: string;
   name?: string;
@@ -5275,14 +7738,22 @@ export interface UpdateTaskRequest {
   description?: string;
   /** Whether the task is active */
   active?: boolean;
-  /** The external ID of the task */
-  externalId?: string;
+  /**
+   * The external ID of the task. Omit to leave the value unchanged.
+   * Send `null` (or an empty string) to clear the column.
+   */
+  externalId?: string | null;
   /** Whether the task is billable */
   billable?: boolean;
   /** Whether the task is marked as default */
   defaultTemplate?: boolean;
   /** The commercial model for the task. If null, inherits from project. */
   commercialModel?: "TIME_MATERIALS" | "FIXED_PRICE" | null;
+  /**
+   * External product identifier linking this task to a billing product.
+   * @maxLength 128
+   */
+  taskProductExternalId?: string | null;
 }
 
 export interface CreateTaskRequest {
@@ -5300,6 +7771,11 @@ export interface CreateTaskRequest {
   defaultTemplate?: boolean;
   /** The commercial model for the task. If not specified, inherits from project. */
   commercialModel?: "TIME_MATERIALS" | "FIXED_PRICE";
+  /**
+   * External product identifier linking this task to a billing product.
+   * @maxLength 128
+   */
+  taskProductExternalId?: string;
 }
 
 export interface CreateTaskPriceRequest {
@@ -5376,6 +7852,15 @@ export interface TaskResponse {
   active?: boolean;
   /** Whether the task is a default template */
   defaultTemplate: boolean;
+  /**
+   * When this task was copied from a global template onto the
+   * project, the id of the source template. Null for tasks created
+   * directly on the project and for the template rows themselves.
+   * Used to dedupe templates already copied onto the project when
+   * rendering the "Available" tasks list.
+   * @format uuid
+   */
+  parentTaskId?: string | null;
   /** The commercial model for the task. If null, inherits from project. */
   commercialModel?: "TIME_MATERIALS" | "FIXED_PRICE" | null;
   /**
@@ -5388,6 +7873,13 @@ export interface TaskResponse {
    * @format date-time
    */
   updatedAt?: string;
+  /**
+   * External product identifier linking this task to a billing product
+   * @maxLength 128
+   */
+  taskProductExternalId?: string | null;
+  /** External identifier for the task, used by integrations to round-trip task references. */
+  externalId?: string | null;
   priceListItems?: {
     /**
      * The unique identifier of the price
@@ -5439,6 +7931,13 @@ export interface TaskResponseWithoutPrices {
    * @format date-time
    */
   updatedAt?: string;
+  /**
+   * External product identifier linking this task to a billing product
+   * @maxLength 128
+   */
+  taskProductExternalId?: string | null;
+  /** External identifier for the task, used by integrations to round-trip task references. */
+  externalId?: string | null;
 }
 
 export interface ProjectResponseV2 {
@@ -5467,6 +7966,8 @@ export interface ProjectResponseV2 {
    * @format uuid
    */
   mergeTo?: string | null;
+  /** The name of the project this project is merged to */
+  mergeToName?: string;
   company?: OrganizationUnitRef;
   businessUnit?: OrganizationUnitRef;
   parentTeam?: OrganizationUnitRef;
@@ -6680,6 +9181,93 @@ export interface UserPatchRequest {
   }[];
 }
 
+/** A seniority record */
+export interface Seniority {
+  /**
+   * Unique identifier
+   * @format uuid
+   */
+  id: string;
+  /** Display name (e.g. "Senior", "Architect") */
+  name: string;
+  /** Optional human-readable description */
+  description: string | null;
+  /**
+   * Hierarchical ordering value. Unique across the tenant. Lower
+   * numbers represent earlier-career levels by convention, but the
+   * value itself is opaque — clients should sort by it rather than
+   * interpret it.
+   */
+  level: number;
+  /**
+   * When the seniority was created
+   * @format date-time
+   */
+  createdAt: string;
+  /**
+   * When the seniority was last modified
+   * @format date-time
+   */
+  updatedAt: string;
+}
+
+/** A paginated list of seniorities */
+export interface SeniorityListResponse {
+  seniorities: Seniority[];
+  /** Total number of seniorities (unpaginated) */
+  count: number;
+  /** Offset used for pagination */
+  offset: number;
+  /** Page size used for pagination */
+  limit: number;
+}
+
+/** Request body for creating a seniority */
+export interface SeniorityCreateRequest {
+  /**
+   * Display name. Need not be unique.
+   * @minLength 1
+   * @maxLength 255
+   */
+  name: string;
+  /**
+   * Optional human-readable description
+   * @maxLength 1024
+   */
+  description?: string | null;
+  /**
+   * Hierarchical ordering value. Must be unique across all seniorities
+   * in the tenant.
+   */
+  level: number;
+}
+
+/**
+ * Request body for updating a seniority. Only provided fields are updated.
+ * `description` follows tri-state PATCH semantics: omitted keeps the
+ * existing value, `null` clears it, a string sets it.
+ */
+export interface SeniorityUpdateRequest {
+  /**
+   * Display name
+   * @minLength 1
+   * @maxLength 255
+   */
+  name?: string;
+  /**
+   * Optional human-readable description
+   * @maxLength 1024
+   */
+  description?: string | null;
+  /** Reorder this seniority. Must remain unique across the tenant. */
+  level?: number;
+}
+
+export interface SeniorityErrorResponse {
+  /** Human-readable error message */
+  message: string;
+}
+
 export interface SkillCreateRequest {
   externalId?: string;
   name?: string;
@@ -7180,6 +9768,16 @@ export interface TimeReportingResponse {
   allocatedDays?: number;
   /** Billable */
   billable?: boolean;
+  /**
+   * Buy rate from the candidate row for the employee on the opening
+   * @format double
+   */
+  buyRate?: number;
+  /**
+   * Sell rate from the candidate row for the employee on the opening
+   * @format double
+   */
+  sellRate?: number;
   /** Customer name */
   customerName?: string;
   /** Customer external id */
@@ -7424,6 +10022,16 @@ export interface TimeReporting {
   standardCosts?: number;
   /** Standard cost currency */
   standardCostCurrency?: string;
+  /**
+   * Buy rate from the candidate row for the employee on the opening
+   * @format double
+   */
+  buyRate?: number;
+  /**
+   * Sell rate from the candidate row for the employee on the opening
+   * @format double
+   */
+  sellRate?: number;
   /** Employee primary team name */
   employeePrimaryTeam?: string;
   /** Employee primary team external id */
@@ -7694,6 +10302,30 @@ export interface WeekFreezeInfo {
    * @format datetime
    */
   freezesAt?: string | null;
+}
+
+export interface WonLostReasonCreateRequest {
+  externalId?: string | null;
+  name: string;
+  description?: string | null;
+}
+
+export interface WonLostReasonUpdateRequest {
+  externalId?: string | null;
+  name?: string;
+  description?: string | null;
+}
+
+export interface WonLostReasonResponse {
+  /** @format uuid */
+  id: string;
+  externalId?: string | null;
+  name: string;
+  description?: string | null;
+  /** @format date-time */
+  createdAt: string;
+  /** @format date-time */
+  updatedAt: string;
 }
 
 export interface AvailableHoliday {
@@ -8003,7 +10635,7 @@ export class HttpClient<SecurityDataType = unknown> {
  *
  * **Deprecation process:**
  * - Deprecated endpoints are marked with `deprecated: true` in this specification and include migration guidance in their description.
- * - We provide a **minimum of 4 weeks' notice** before removing any deprecated endpoint.
+ * - We provide a **minimum of 3 months' notice** before removing any deprecated endpoint.
  * - During the deprecation period, both old and new versions remain fully functional.
  * - After the deprecation period, the old version may be removed at any time.
  *
@@ -10639,7 +13271,7 @@ export class Api<
     /**
      * No description
      *
-     * @tags CV:TemplateResources
+     * @tags Core Data:Template Resources
      * @name ListCvTemplateResources
      * @summary List all CV template resources
      * @request GET:/v1/cv-template-resource
@@ -10660,7 +13292,7 @@ export class Api<
     /**
      * No description
      *
-     * @tags CV:TemplateResources
+     * @tags Core Data:Template Resources
      * @name UploadCvTemplateResource
      * @summary Upload a CV template resource
      * @request POST:/v1/cv-template-resource
@@ -10690,7 +13322,7 @@ export class Api<
     /**
      * No description
      *
-     * @tags CV:TemplateResources
+     * @tags Core Data:Template Resources
      * @name DeleteCvTemplateResource
      * @summary Delete a CV template resource
      * @request DELETE:/v1/cv-template-resource/{resourceId}
@@ -14032,7 +16664,7 @@ export class Api<
       }),
 
     /**
-     * @description **DEPRECATED**: This endpoint is deprecated and will be removed on or after 2026-05-15. Use `GET /v2/opening` instead, which supports pagination, filtering, and sorting.
+     * @description **DEPRECATED**: This endpoint is deprecated and will be removed on or after 2026-08-30. Use `GET /v2/opening` instead, which supports pagination, filtering, and sorting.
      *
      * @tags Projects:Openings
      * @name GetOpenings
@@ -14054,7 +16686,7 @@ export class Api<
       }),
 
     /**
-     * @description **DEPRECATED**: This endpoint is deprecated and will be removed on or after 2026-05-15. Use `POST /v2/opening` instead, which supports pagination, filtering, and sorting.
+     * @description **DEPRECATED**: This endpoint is deprecated and will be removed on or after 2026-08-30. Use `POST /v2/opening` instead, which supports pagination, filtering, and sorting.
      *
      * @tags Projects:Openings
      * @name OpeningCreate
@@ -14079,7 +16711,7 @@ export class Api<
       }),
 
     /**
-     * @description **DEPRECATED**: This endpoint is deprecated and will be removed on or after 2026-05-15. Use `GET /v2/opening` with filter `{"externalId":{"equals":"..."}}` instead, which supports pagination, filtering, and sorting.
+     * @description **DEPRECATED**: This endpoint is deprecated and will be removed on or after 2026-08-30. Use `GET /v2/opening` with filter `{"externalId":{"equals":"..."}}` instead, which supports pagination, filtering, and sorting.
      *
      * @tags Projects:Openings
      * @name GetOpeningsByExternalId
@@ -14101,7 +16733,7 @@ export class Api<
       }),
 
     /**
-     * @description **DEPRECATED**: This endpoint is deprecated and will be removed on or after 2026-05-15. Use `GET /v2/opening/id/{id}` instead, which supports pagination, filtering, and sorting.
+     * @description **DEPRECATED**: This endpoint is deprecated and will be removed on or after 2026-08-30. Use `GET /v2/opening/id/{id}` instead, which supports pagination, filtering, and sorting.
      *
      * @tags Projects:Openings
      * @name GetOpeningById
@@ -14123,7 +16755,7 @@ export class Api<
       }),
 
     /**
-     * @description **DEPRECATED**: This endpoint is deprecated and will be removed on or after 2026-05-15. Use `PATCH /v2/opening/id/{id}` instead, which supports pagination, filtering, and sorting.
+     * @description **DEPRECATED**: This endpoint is deprecated and will be removed on or after 2026-08-30. Use `PATCH /v2/opening/id/{id}` instead, which supports pagination, filtering, and sorting.
      *
      * @tags Projects:Openings
      * @name OpeningIdPartialUpdate
@@ -14151,7 +16783,7 @@ export class Api<
       }),
 
     /**
-     * @description **DEPRECATED**: This endpoint is deprecated and will be removed on or after 2026-05-15. Use `DELETE /v2/opening/id/{id}` instead.
+     * @description **DEPRECATED**: This endpoint is deprecated and will be removed on or after 2026-08-30. Use `DELETE /v2/opening/id/{id}` instead.
      *
      * @tags Projects:Openings
      * @name DeleteOpeningById
@@ -14182,6 +16814,7 @@ export class Api<
      * @secure
      * @response `200` `PriceListItemPriceWithCurrency` OK
      * @response `400` `Error`
+     * @response `403` `Error`
      * @response `409` `Error`
      * @response `500` `Error`
      */
@@ -14196,6 +16829,81 @@ export class Api<
         body: data,
         secure: true,
         type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Pricing:Opening Prices
+     * @name GetOpeningPrices
+     * @summary Get price intervals for an opening
+     * @request GET:/v1/opening/{id}/prices
+     * @secure
+     * @response `200` `(OpeningPriceByCurrency)[]` Price intervals grouped by currency
+     * @response `403` `Error`
+     * @response `404` `Error`
+     */
+    getOpeningPrices: (id: string, params: RequestParams = {}) =>
+      this.request<OpeningPriceByCurrency[], Error>({
+        path: `/v1/opening/${id}/prices`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Sets opening-specific prices for the given opening. The prices are stored in the project's effective currency, which is derived automatically from the project configuration. Only opening-specific prices can be set via this endpoint. Price list and default prices are managed through the price list endpoints.
+     *
+     * @tags Pricing:Opening Prices
+     * @name PutOpeningPrices
+     * @summary Replace opening-specific prices
+     * @request PUT:/v1/opening/{id}/prices
+     * @secure
+     * @response `200` `(OpeningPriceByCurrency)[]` Updated price intervals for the changed currency
+     * @response `400` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     */
+    putOpeningPrices: (
+      id: string,
+      data: PutOpeningPricesRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<OpeningPriceByCurrency[], Error>({
+        path: `/v1/opening/${id}/prices`,
+        method: "PUT",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Pricing:Opening Prices
+     * @name GetOpeningsPricesBatch
+     * @summary Get prices for multiple openings in one request
+     * @request GET:/v1/openings/prices
+     * @secure
+     * @response `200` `Record<string,(OpeningPriceByCurrency)[]>` Map of openingId → price intervals by currency
+     * @response `403` `Error`
+     */
+    getOpeningsPricesBatch: (
+      query: {
+        ids: string[];
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<Record<string, OpeningPriceByCurrency[]>, Error>({
+        path: `/v1/openings/prices`,
+        method: "GET",
+        query: query,
+        secure: true,
         format: "json",
         ...params,
       }),
@@ -15515,7 +18223,7 @@ export class Api<
       }),
 
     /**
-     * No description
+     * @description Returns the tasks scoped to the given project. When `includeTemplates=true` is passed, also returns global task templates (rows with no project assignment) so callers can render the V1-style "Active / Available" split — see `parentTaskId` on the response to dedupe templates that have already been copied onto the project.
      *
      * @tags Projects:Tasks
      * @name GetProjectTasks
@@ -15526,10 +18234,23 @@ export class Api<
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    getProjectTasks: (id: string, params: RequestParams = {}) =>
+    getProjectTasks: (
+      id: string,
+      query?: {
+        /**
+         * When true, the response also includes global task templates
+         * (tasks with no project assignment). Defaults to false so legacy
+         * callers see the original project-only set.
+         * @default false
+         */
+        includeTemplates?: boolean;
+      },
+      params: RequestParams = {},
+    ) =>
       this.request<TaskResponse[], Error>({
         path: `/v1/project/id/${id}/task`,
         method: "GET",
+        query: query,
         secure: true,
         format: "json",
         ...params,
@@ -17411,6 +20132,148 @@ export class Api<
     deleteUser: (id: string, params: RequestParams = {}) =>
       this.request<void, ScimError>({
         path: `/v1/scim/Users/${id}`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * @description Returns seniorities ordered by `level` ascending. Supports `limit` / `offset` pagination.
+     *
+     * @tags Core Data:Seniority
+     * @name GetSeniorities
+     * @summary List seniorities
+     * @request GET:/v1/seniority
+     * @secure
+     * @response `200` `SeniorityListResponse` Paginated list of seniorities
+     * @response `400` `SeniorityErrorResponse` Bad request — invalid pagination parameters
+     * @response `403` `void` Forbidden — caller lacks seniority:full_read
+     * @response `500` `void` Server error
+     */
+    getSeniorities: (
+      query?: {
+        /**
+         * Maximum number of items to return. If not specified, returns 100 results.
+         * @min 1
+         * @max 1000
+         * @default 100
+         */
+        limit?: number;
+        /**
+         * Number of items to skip (for pagination)
+         * @min 0
+         * @default 0
+         */
+        offset?: number;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<SeniorityListResponse, SeniorityErrorResponse | void>({
+        path: `/v1/seniority`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Creates a new seniority. `level` is required and must be unique across the tenant.
+     *
+     * @tags Core Data:Seniority
+     * @name CreateSeniority
+     * @summary Create a seniority
+     * @request POST:/v1/seniority
+     * @secure
+     * @response `201` `Seniority` Seniority created
+     * @response `400` `SeniorityErrorResponse` Bad request — invalid input
+     * @response `403` `void` Forbidden — caller lacks seniority:full_write
+     * @response `409` `SeniorityErrorResponse` Conflict — `level` already taken
+     * @response `500` `void` Server error
+     */
+    createSeniority: (
+      data: SeniorityCreateRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<Seniority, SeniorityErrorResponse | void>({
+        path: `/v1/seniority`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:Seniority
+     * @name GetSeniority
+     * @summary Get a seniority
+     * @request GET:/v1/seniority/{seniority_id}
+     * @secure
+     * @response `200` `Seniority` Seniority found
+     * @response `403` `void` Forbidden — caller lacks seniority:full_read
+     * @response `404` `void` Seniority not found
+     * @response `500` `void` Server error
+     */
+    getSeniority: (seniorityId: string, params: RequestParams = {}) =>
+      this.request<Seniority, void>({
+        path: `/v1/seniority/${seniorityId}`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Updates a seniority. Only provided fields are updated. Set `description` to `null` to clear it; omit it to leave it unchanged.
+     *
+     * @tags Core Data:Seniority
+     * @name UpdateSeniority
+     * @summary Update a seniority
+     * @request PATCH:/v1/seniority/{seniority_id}
+     * @secure
+     * @response `200` `Seniority` Seniority updated
+     * @response `400` `SeniorityErrorResponse` Bad request — invalid input
+     * @response `403` `void` Forbidden — caller lacks seniority:full_write
+     * @response `404` `void` Seniority not found
+     * @response `409` `SeniorityErrorResponse` Conflict — `level` already taken
+     * @response `500` `void` Server error
+     */
+    updateSeniority: (
+      seniorityId: string,
+      data: SeniorityUpdateRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<Seniority, SeniorityErrorResponse | void>({
+        path: `/v1/seniority/${seniorityId}`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Deletes a seniority. Fails with `409 Conflict` when any employee, price list item, or reservation still references the seniority — clear or reassign those references first.
+     *
+     * @tags Core Data:Seniority
+     * @name DeleteSeniority
+     * @summary Delete a seniority
+     * @request DELETE:/v1/seniority/{seniority_id}
+     * @secure
+     * @response `204` `void` Seniority deleted
+     * @response `403` `void` Forbidden — caller lacks seniority:full_write
+     * @response `404` `void` Seniority not found
+     * @response `409` `SeniorityErrorResponse` Conflict — seniority is referenced and cannot be deleted
+     * @response `500` `void` Server error
+     */
+    deleteSeniority: (seniorityId: string, params: RequestParams = {}) =>
+      this.request<void, void | SeniorityErrorResponse>({
+        path: `/v1/seniority/${seniorityId}`,
         method: "DELETE",
         secure: true,
         ...params,
@@ -19862,6 +22725,280 @@ export class Api<
       }),
 
     /**
+     * @description Retrieve a list of won/lost reasons with optional filtering and pagination.
+     *
+     * @tags Opportunities:Won/Lost Reasons
+     * @name GetWonLostReasons
+     * @summary Get all Won/Lost Reasons
+     * @request GET:/v1/opportunity/won-lost-reason
+     * @secure
+     * @response `200` `(WonLostReasonResponse)[]` OK
+     * @response `400` `Error`
+     * @response `403` `Error`
+     * @response `500` `Error`
+     */
+    getWonLostReasons: (
+      query?: {
+        /**
+         * Include archived won/lost reasons. Default is false.
+         * @default false
+         */
+        archived?: boolean;
+        /**
+         * Maximum number of items to return. If not specified, returns all results.
+         * @min 1
+         * @max 1000
+         */
+        limit?: number;
+        /**
+         * Number of items to skip (for pagination)
+         * @min 0
+         * @default 0
+         */
+        offset?: number;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<WonLostReasonResponse[], Error>({
+        path: `/v1/opportunity/won-lost-reason`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Create a new won/lost reason. If an externalId is provided and already exists, the existing record is updated (upsert).
+     *
+     * @tags Opportunities:Won/Lost Reasons
+     * @name CreateWonLostReason
+     * @summary Create a Won/Lost Reason
+     * @request POST:/v1/opportunity/won-lost-reason
+     * @secure
+     * @response `200` `WonLostReasonResponse` OK (upsert of existing record)
+     * @response `201` `WonLostReasonResponse` Created
+     * @response `400` `Error`
+     * @response `403` `Error`
+     * @response `500` `Error`
+     */
+    createWonLostReason: (
+      data: WonLostReasonCreateRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<WonLostReasonResponse, Error>({
+        path: `/v1/opportunity/won-lost-reason`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Opportunities:Won/Lost Reasons
+     * @name GetWonLostReasonById
+     * @summary Get Won/Lost Reason by ID
+     * @request GET:/v1/opportunity/won-lost-reason/id/{id}
+     * @secure
+     * @response `200` `WonLostReasonResponse` OK
+     * @response `400` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    getWonLostReasonById: (id: string, params: RequestParams = {}) =>
+      this.request<WonLostReasonResponse, Error>({
+        path: `/v1/opportunity/won-lost-reason/id/${id}`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Opportunities:Won/Lost Reasons
+     * @name UpdateWonLostReasonById
+     * @summary Update Won/Lost Reason by ID
+     * @request PATCH:/v1/opportunity/won-lost-reason/id/{id}
+     * @secure
+     * @response `200` `WonLostReasonResponse` OK
+     * @response `400` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    updateWonLostReasonById: (
+      id: string,
+      data: WonLostReasonUpdateRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<WonLostReasonResponse, Error>({
+        path: `/v1/opportunity/won-lost-reason/id/${id}`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Soft-deletes a won/lost reason by its ID.
+     *
+     * @tags Opportunities:Won/Lost Reasons
+     * @name DeleteWonLostReasonById
+     * @summary Delete Won/Lost Reason by ID
+     * @request DELETE:/v1/opportunity/won-lost-reason/id/{id}
+     * @secure
+     * @response `204` `void` No Content
+     * @response `400` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    deleteWonLostReasonById: (id: string, params: RequestParams = {}) =>
+      this.request<void, Error>({
+        path: `/v1/opportunity/won-lost-reason/id/${id}`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * @description Restores a soft-deleted won/lost reason by its ID.
+     *
+     * @tags Opportunities:Won/Lost Reasons
+     * @name RestoreWonLostReasonById
+     * @summary Restore Won/Lost Reason by ID
+     * @request POST:/v1/opportunity/won-lost-reason/id/{id}/restore
+     * @secure
+     * @response `200` `WonLostReasonResponse` OK
+     * @response `400` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    restoreWonLostReasonById: (id: string, params: RequestParams = {}) =>
+      this.request<WonLostReasonResponse, Error>({
+        path: `/v1/opportunity/won-lost-reason/id/${id}/restore`,
+        method: "POST",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Opportunities:Won/Lost Reasons
+     * @name GetWonLostReasonByExternalId
+     * @summary Get Won/Lost Reason by External ID
+     * @request GET:/v1/opportunity/won-lost-reason/externalId/{externalId}
+     * @secure
+     * @response `200` `WonLostReasonResponse` OK
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    getWonLostReasonByExternalId: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<WonLostReasonResponse, Error>({
+        path: `/v1/opportunity/won-lost-reason/externalId/${externalId}`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Opportunities:Won/Lost Reasons
+     * @name UpdateWonLostReasonByExternalId
+     * @summary Update Won/Lost Reason by External ID
+     * @request PATCH:/v1/opportunity/won-lost-reason/externalId/{externalId}
+     * @secure
+     * @response `200` `WonLostReasonResponse` OK
+     * @response `400` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    updateWonLostReasonByExternalId: (
+      externalId: string,
+      data: WonLostReasonUpdateRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<WonLostReasonResponse, Error>({
+        path: `/v1/opportunity/won-lost-reason/externalId/${externalId}`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Soft-deletes a won/lost reason by its external ID.
+     *
+     * @tags Opportunities:Won/Lost Reasons
+     * @name DeleteWonLostReasonByExternalId
+     * @summary Delete Won/Lost Reason by External ID
+     * @request DELETE:/v1/opportunity/won-lost-reason/externalId/{externalId}
+     * @secure
+     * @response `204` `void` No Content
+     * @response `400` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    deleteWonLostReasonByExternalId: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, Error>({
+        path: `/v1/opportunity/won-lost-reason/externalId/${externalId}`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * @description Restores a soft-deleted won/lost reason by its external ID.
+     *
+     * @tags Opportunities:Won/Lost Reasons
+     * @name RestoreWonLostReasonByExternalId
+     * @summary Restore Won/Lost Reason by External ID
+     * @request POST:/v1/opportunity/won-lost-reason/externalId/{externalId}/restore
+     * @secure
+     * @response `200` `WonLostReasonResponse` OK
+     * @response `400` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    restoreWonLostReasonByExternalId: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<WonLostReasonResponse, Error>({
+        path: `/v1/opportunity/won-lost-reason/externalId/${externalId}/restore`,
+        method: "POST",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
      * @description Returns all holidays that are currently enabled for the given country within the specified date range. The result merges standard public holidays (those enabled via holiday settings) and custom company holidays (work pattern holidays). Only holidays on or after 2026-01-01 are supported. The `endDate` is exclusive. To include holidays on a specific last day, set `endDate` to the day after. Used internally to determine non-working days for flex balance and allocation working-day calculations.
      *
      * @tags Core Data:Work Packages
@@ -20678,6 +23815,225 @@ export class Api<
       }),
 
     /**
+ * @description Returns a paginated list of all commercial roles in the system. Supports filtering by creation and update timestamps, and includes standard pagination parameters. **Permissions**: All authenticated users can list roles.
+ *
+ * @tags Core Data:Roles
+ * @name GetCommercialRolesV2
+ * @summary List all commercial roles
+ * @request GET:/v2/commercial_role
+ * @secure
+ * @response `200` `{
+    commercialRoles?: (CommercialRole)[],
+  /** Total number of commercial roles matching filters *\/
+    count?: number,
+    limit?: number,
+    offset?: number,
+
+}` Successfully retrieved list of commercial roles
+ * @response `400` `Error`
+ * @response `401` `Error`
+ * @response `403` `Error`
+ * @response `500` `Error`
+ */
+    getCommercialRolesV2: (
+      query?: {
+        /**
+         * Maximum number of items to return. If not specified, returns all results.
+         * @min 1
+         * @max 1000
+         */
+        limit?: number;
+        /**
+         * Number of items to skip (for pagination)
+         * @min 0
+         * @default 0
+         */
+        offset?: number;
+        /**
+         * Filter roles created on or after this date (inclusive, ISO 8601 format in UTC)
+         * @format date-time
+         */
+        createdAfter?: string;
+        /**
+         * Filter roles created before this date (exclusive, ISO 8601 format in UTC)
+         * @format date-time
+         */
+        createdBefore?: string;
+        /**
+         * Filter roles updated on or after this date (inclusive, ISO 8601 format in UTC)
+         * @format date-time
+         */
+        updatedAfter?: string;
+        /**
+         * Filter roles updated before this date (exclusive, ISO 8601 format in UTC)
+         * @format date-time
+         */
+        updatedBefore?: string;
+        /** The field to sort the commercial roles by. Default is createdAt */
+        sortBy?: "createdAt" | "updatedAt" | "name";
+        /** The order to sort the commercial roles by. Default is desc */
+        orderBy?: "asc" | "desc";
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<
+        {
+          commercialRoles?: CommercialRole[];
+          /** Total number of commercial roles matching filters */
+          count?: number;
+          limit?: number;
+          offset?: number;
+        },
+        Error
+      >({
+        path: `/v2/commercial_role`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Creates a new commercial role in the system. **Permissions**: Requires administrator or HR admin permissions. **Validation rules**: - `name` is required and must not be empty - `name` should be unique (recommended but not enforced) - `description` is optional - `selfAllocation` defaults to false if not provided
+     *
+     * @tags Core Data:Roles
+     * @name CreateCommercialRoleV2
+     * @summary Create a new commercial role
+     * @request POST:/v2/commercial_role
+     * @secure
+     * @response `201` `CommercialRole` Commercial role created successfully
+     * @response `400` `Error`
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `409` `Error`
+     * @response `500` `Error`
+     */
+    createCommercialRoleV2: (
+      data: CommercialRoleCreateRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<CommercialRole, Error>({
+        path: `/v2/commercial_role`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Returns a single commercial role by its unique identifier. **Permissions**: All authenticated users can view roles.
+     *
+     * @tags Core Data:Roles
+     * @name GetCommercialRoleByIdV2
+     * @summary Get a commercial role by ID
+     * @request GET:/v2/commercial_role/id/{id}
+     * @secure
+     * @response `200` `CommercialRole` Successfully retrieved commercial role
+     * @response `400` `Error`
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    getCommercialRoleByIdV2: (id: string, params: RequestParams = {}) =>
+      this.request<CommercialRole, Error>({
+        path: `/v2/commercial_role/id/${id}`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Replaces an existing commercial role. **All fields in the request body replace the stored values; any nullable field omitted from the body is cleared.** This is full PUT semantics — use it when you want to write the entire object at once (e.g. building it on the frontend). For partial updates that leave omitted fields untouched, use the PATCH endpoint at the same URL. **Permissions**: Requires administrator or HR admin permissions. **Validation rules**: - Role must exist - `name` is required and must not be empty - `name` should be unique (recommended but not enforced) - All fields are replaced (not merged)
+     *
+     * @tags Core Data:Roles
+     * @name UpdateCommercialRoleByIdV2
+     * @summary Replace a commercial role (full update)
+     * @request PUT:/v2/commercial_role/id/{id}
+     * @secure
+     * @response `200` `CommercialRole` Commercial role updated successfully
+     * @response `400` `Error`
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `409` `Error`
+     * @response `500` `Error`
+     */
+    updateCommercialRoleByIdV2: (
+      id: string,
+      data: CommercialRoleUpdateRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<CommercialRole, Error>({
+        path: `/v2/commercial_role/id/${id}`,
+        method: "PUT",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Updates only the fields included in the request body. Fields omitted from the body are left unchanged. Nullable fields (`description`) can be explicitly cleared by sending `null`. **Permissions**: Requires administrator or HR admin permissions. **Field semantics**: - `name` (optional): if provided, must be non-empty. - `description` (optional, nullable): omit to keep current value, send a string to set, send `null` to clear. - `selfAllocation` (optional): omit to keep current value.
+     *
+     * @tags Core Data:Roles
+     * @name PatchCommercialRoleByIdV2
+     * @summary Partially update a commercial role
+     * @request PATCH:/v2/commercial_role/id/{id}
+     * @secure
+     * @response `200` `CommercialRole` Commercial role updated successfully
+     * @response `400` `Error`
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `409` `Error`
+     * @response `500` `Error`
+     */
+    patchCommercialRoleByIdV2: (
+      id: string,
+      data: CommercialRolePatchRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<CommercialRole, Error>({
+        path: `/v2/commercial_role/id/${id}`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Deletes a commercial role from the system. **Permissions**: Requires administrator permissions. **Important**: - If the role is referenced by any reservations (openings), allocations, or other entities, the deletion will fail with a 409 Conflict error. - Consider updating entities that reference this role before deletion.
+     *
+     * @tags Core Data:Roles
+     * @name DeleteCommercialRoleByIdV2
+     * @summary Delete a commercial role
+     * @request DELETE:/v2/commercial_role/id/{id}
+     * @secure
+     * @response `204` `void` Commercial role deleted successfully (no content in response)
+     * @response `400` `Error`
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `409` `Error`
+     * @response `500` `Error`
+     */
+    deleteCommercialRoleByIdV2: (id: string, params: RequestParams = {}) =>
+      this.request<void, Error>({
+        path: `/v2/commercial_role/id/${id}`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
      * @description Get all Companies
      *
      * @tags Core Data:Companies
@@ -20858,6 +24214,188 @@ export class Api<
       }),
 
     /**
+     * @description Returns CV metadata only (no `data`). Sorted by createdAt descending.
+     *
+     * @tags Users:Profile
+     * @name ListEmployeeCvsV2
+     * @summary List the CVs for an employee
+     * @request GET:/v2/employee/id/{id}/cvs
+     * @secure
+     * @response `200` `(CvSummary)[]` CVs listed successfully
+     * @response `400` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    listEmployeeCvsV2: (id: string, params: RequestParams = {}) =>
+      this.request<CvSummary[], Error>({
+        path: `/v2/employee/id/${id}/cvs`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Creates a new CV under the given employee. * `name` is required. * `data` is required and is sanitized strictly — oversized strings/arrays, malformed dates, out-of-range ratings, or duplicate IDs cause a `400 Bad Request`. Unknown fields are silently dropped at the OpenAPI binding layer. * `status` defaults to `DRAFT`. Setting `status` to `PRIMARY` will automatically demote any existing PRIMARY CV for the same `(employeeId, language)` in the same transaction. * `language` defaults to `"en"`, `active` defaults to `false`. The returned `Cv` includes the persisted `data` object as a round-trip of the validated payload.
+     *
+     * @tags Users:Profile
+     * @name CreateEmployeeCvV2
+     * @summary Create a new CV for an employee
+     * @request POST:/v2/employee/id/{id}/cvs
+     * @secure
+     * @response `201` `Cv` CV created successfully
+     * @response `400` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `409` `Error`
+     * @response `500` `Error`
+     */
+    createEmployeeCvV2: (
+      id: string,
+      data: CreateCvRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<Cv, Error>({
+        path: `/v2/employee/id/${id}/cvs`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Returns the full CV including its `data` JSON.
+     *
+     * @tags Users:Profile
+     * @name GetEmployeeCvV2
+     * @summary Get a single CV
+     * @request GET:/v2/employee/id/{id}/cvs/{cv_id}
+     * @secure
+     * @response `200` `Cv` CV retrieved successfully
+     * @response `400` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    getEmployeeCvV2: (id: string, cvId: string, params: RequestParams = {}) =>
+      this.request<Cv, Error>({
+        path: `/v2/employee/id/${id}/cvs/${cvId}`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Partial update of metadata and/or `data`. * Omit a field to leave it unchanged. * Send an explicit `null` for a nullable field (`description`, `templateId`) to clear the column — for example to unassign a previously chosen CV template. ## Side effects * **PRIMARY invariant** — if the *resulting* row will be PRIMARY (either because `status` is being set to `PRIMARY`, or the row is already PRIMARY and `language` is changing), any other PRIMARY CV in the new `(employeeId, language)` space is demoted to PUBLISHED in the same transaction. * **PDF cache invalidation** — any change to `data`, `templateId`, or `language` clears both `fileId` and `fileGeneratedAt`. The next `GET .../pdf` will re-render the CV and refresh the cache in the background. `data`, when present, is validated against the same strict schema as `POST` — see `CvData` for the constraints.
+     *
+     * @tags Users:Profile
+     * @name UpdateEmployeeCvV2
+     * @summary Update a CV
+     * @request PATCH:/v2/employee/id/{id}/cvs/{cv_id}
+     * @secure
+     * @response `200` `Cv` CV updated successfully
+     * @response `400` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `409` `Error`
+     * @response `500` `Error`
+     */
+    updateEmployeeCvV2: (
+      id: string,
+      cvId: string,
+      data: UpdateCvRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<Cv, Error>({
+        path: `/v2/employee/id/${id}/cvs/${cvId}`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Hard delete of the CV record and its cached PDF file (if any).
+     *
+     * @tags Users:Profile
+     * @name DeleteEmployeeCvV2
+     * @summary Delete a CV
+     * @request DELETE:/v2/employee/id/{id}/cvs/{cv_id}
+     * @secure
+     * @response `204` `void` CV deleted successfully
+     * @response `400` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    deleteEmployeeCvV2: (
+      id: string,
+      cvId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, Error>({
+        path: `/v2/employee/id/${id}/cvs/${cvId}`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * @description Streams the CV as a PDF. * If a cached file exists and is current (i.e. nothing affecting the render has changed since it was generated), it is served straight from object storage. * Otherwise the backend re-renders the CV using its `templateId`, `language`, and `data`, returns the PDF, and asynchronously writes the result back to the cache. Cache invalidation triggers on any change to `data`, `templateId`, or `language` (see PATCH for details). A CV without a `templateId` cannot be rendered — `GET .../pdf` will return `500` in that case.
+     *
+     * @tags Users:Profile
+     * @name DownloadEmployeeCvPdfV2
+     * @summary Download the PDF of a CV
+     * @request GET:/v2/employee/id/{id}/cvs/{cv_id}/pdf
+     * @secure
+     * @response `200` `File` PDF returned successfully
+     * @response `400` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    downloadEmployeeCvPdfV2: (
+      id: string,
+      cvId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<Blob, Error>({
+        path: `/v2/employee/id/${id}/cvs/${cvId}/pdf`,
+        method: "GET",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * @description Returns the employee record together with the employee's current business country (resolved against the organization default when no explicit assignment exists).
+     *
+     * @tags Users:Profile
+     * @name GetEmployeeV2
+     * @summary Get an employee by id
+     * @request GET:/v2/employee/id/{id}
+     * @secure
+     * @response `200` `EmployeeResponseV2` Successful operation
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    getEmployeeV2: (id: string, params: RequestParams = {}) =>
+      this.request<EmployeeResponseV2, Error>({
+        path: `/v2/employee/id/${id}`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
      * @description Deletes an employee by id. Note that this endpoint is intended for testing and staging environments.
      *
      * @tags Users:Profile
@@ -20902,6 +24440,32 @@ export class Api<
       }),
 
     /**
+     * @description Returns the employee record together with the employee's current business country (resolved against the organization default when no explicit assignment exists).
+     *
+     * @tags Users:Profile
+     * @name GetEmployeeByExternalIdv2
+     * @summary Get an employee by external id
+     * @request GET:/v2/employee/external_id/{external_id}
+     * @secure
+     * @response `200` `EmployeeResponseV2` Successful operation
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    getEmployeeByExternalIdv2: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<EmployeeResponseV2, Error>({
+        path: `/v2/employee/external_id/${externalId}`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
      * @description Delete an employee by external id. Note that this endpoint is intended for testing and staging environments.
      *
      * @tags Users:Profile
@@ -20923,6 +24487,29 @@ export class Api<
         path: `/v2/employee/external_id/${externalId}`,
         method: "DELETE",
         secure: true,
+        ...params,
+      }),
+
+    /**
+     * @description Returns the employee record together with the employee's current business country (resolved against the organization default when no explicit assignment exists).
+     *
+     * @tags Users:Profile
+     * @name GetEmployeeByEmailV2
+     * @summary Get an employee by email
+     * @request GET:/v2/employee/email/{email}
+     * @secure
+     * @response `200` `EmployeeResponseV2` Successful operation
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    getEmployeeByEmailV2: (email: string, params: RequestParams = {}) =>
+      this.request<EmployeeResponseV2, Error>({
+        path: `/v2/employee/email/${email}`,
+        method: "GET",
+        secure: true,
+        format: "json",
         ...params,
       }),
 
@@ -21111,6 +24698,291 @@ export class Api<
       }),
 
     /**
+ * No description
+ *
+ * @tags Users:Profile
+ * @name GetEmployeeStaffingHistoryV2
+ * @summary Get the staffing history for an employee
+ * @request GET:/v2/employee/id/{id}/staffing_history
+ * @secure
+ * @response `200` `{
+    data: (StaffingHistoryRowV2)[],
+    pagination: PaginationInfo,
+
+}` Successful operation
+ * @response `400` `Error`
+ * @response `401` `Error`
+ * @response `403` `Error`
+ * @response `404` `Error`
+ * @response `500` `Error`
+ */
+    getEmployeeStaffingHistoryV2: (
+      id: string,
+      query?: {
+        /**
+         * Maximum number of items to return. Defaults to 200.
+         * @min 1
+         * @max 10000000
+         */
+        limit?: number;
+        /**
+         * Number of items to skip (for pagination)
+         * @min 0
+         * @default 0
+         */
+        offset?: number;
+        /**
+         * Filter candidacies created on or after this date (YYYY-MM-DD). Date boundaries are evaluated in the tenant timezone.
+         * @format date
+         */
+        candidacy_date_from?: string;
+        /**
+         * Filter candidacies created on or before this date (YYYY-MM-DD). Date boundaries are evaluated in the tenant timezone.
+         * @format date
+         */
+        candidacy_date_to?: string;
+        /**
+         * Field to sort by. Default `startDate`. The fields `candidateStage`,
+         * `buyRate`, `sellRate`, `currencyCode`, and `candidateNote` are only
+         * available to callers viewing another employee's history (not self-view);
+         * requesting one of them on self-view returns 400.
+         * @default "startDate"
+         */
+        sortBy?:
+          | "projectName"
+          | "projectType"
+          | "customerName"
+          | "roleName"
+          | "seniorityName"
+          | "startDate"
+          | "endDate"
+          | "status"
+          | "candidacyCreatedAt"
+          | "wonLostReason"
+          | "candidateStage"
+          | "buyRate"
+          | "sellRate"
+          | "currencyCode"
+          | "candidateNote";
+        /**
+         * Sort direction. Default `desc`.
+         * @default "desc"
+         */
+        orderBy?: "asc" | "desc";
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<
+        {
+          data: StaffingHistoryRowV2[];
+          pagination: PaginationInfo;
+        },
+        Error
+      >({
+        path: `/v2/employee/id/${id}/staffing_history`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Users:Profile
+     * @name GetEmployeeProfileHealthV2
+     * @summary Get the AI-computed profile health for an employee
+     * @request GET:/v2/employee/id/{id}/profile-health
+     * @secure
+     * @response `200` `EmployeeProfileHealthResponse` Successful operation. Returns the latest profile health row, or null if no row exists yet.
+     * @response `400` `Error`
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    getEmployeeProfileHealthV2: (id: string, params: RequestParams = {}) =>
+      this.request<EmployeeProfileHealthResponse, Error>({
+        path: `/v2/employee/id/${id}/profile-health`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+ * @description Returns all experiences (work, project history, education, training) recorded for the employee. The result can be filtered by experience type and CV visibility, and is paginated.
+ *
+ * @tags Users:Profile
+ * @name ListEmployeeExperiencesV2
+ * @summary List the experiences for an employee
+ * @request GET:/v2/employee/id/{id}/experiences
+ * @secure
+ * @response `200` `{
+    data: (ExperienceRowV2)[],
+    pagination: PaginationInfo,
+
+}` Successful operation
+ * @response `400` `Error`
+ * @response `401` `Error`
+ * @response `403` `Error`
+ * @response `404` `Error`
+ * @response `500` `Error`
+ */
+    listEmployeeExperiencesV2: (
+      id: string,
+      query?: {
+        /**
+         * Maximum number of items to return. Defaults to 50.
+         * @min 1
+         * @max 100
+         */
+        limit?: number;
+        /**
+         * Number of items to skip (for pagination)
+         * @min 0
+         * @default 0
+         */
+        offset?: number;
+        /** Filter by experience type. Omit to return all types. */
+        experience_type?: ExperienceTypeV2;
+        /** When true, only experiences flagged as visible in the CV are returned. */
+        visible_in_cv?: boolean;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<
+        {
+          data: ExperienceRowV2[];
+          pagination: PaginationInfo;
+        },
+        Error
+      >({
+        path: `/v2/employee/id/${id}/experiences`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Users:Profile
+     * @name CreateEmployeeExperienceV2
+     * @summary Create an experience for an employee
+     * @request POST:/v2/employee/id/{id}/experiences
+     * @secure
+     * @response `201` `ExperienceRowV2` Experience created
+     * @response `400` `Error`
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `409` `Error`
+     * @response `500` `Error`
+     */
+    createEmployeeExperienceV2: (
+      id: string,
+      data: ExperienceCreateRequestV2,
+      params: RequestParams = {},
+    ) =>
+      this.request<ExperienceRowV2, Error>({
+        path: `/v2/employee/id/${id}/experiences`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Users:Profile
+     * @name GetEmployeeExperienceV2
+     * @summary Get a single experience
+     * @request GET:/v2/employee/id/{id}/experiences/{experience_id}
+     * @secure
+     * @response `200` `ExperienceRowV2` Successful operation
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    getEmployeeExperienceV2: (
+      id: string,
+      experienceId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<ExperienceRowV2, Error>({
+        path: `/v2/employee/id/${id}/experiences/${experienceId}`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Users:Profile
+     * @name UpdateEmployeeExperienceV2
+     * @summary Update an experience
+     * @request PATCH:/v2/employee/id/{id}/experiences/{experience_id}
+     * @secure
+     * @response `200` `ExperienceRowV2` Experience updated
+     * @response `400` `Error`
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    updateEmployeeExperienceV2: (
+      id: string,
+      experienceId: string,
+      data: ExperienceUpdateRequestV2,
+      params: RequestParams = {},
+    ) =>
+      this.request<ExperienceRowV2, Error>({
+        path: `/v2/employee/id/${id}/experiences/${experienceId}`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Users:Profile
+     * @name DeleteEmployeeExperienceV2
+     * @summary Delete an experience
+     * @request DELETE:/v2/employee/id/{id}/experiences/{experience_id}
+     * @secure
+     * @response `204` `void` No content
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    deleteEmployeeExperienceV2: (
+      id: string,
+      experienceId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, Error>({
+        path: `/v2/employee/id/${id}/experiences/${experienceId}`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
      * No description
      *
      * @tags Projects:OpeningsV2
@@ -21190,7 +25062,10 @@ export class Api<
          * - candidate, interested, matchingSkillsEmployee, matchingRolesEmployee
          * - candidateCount, contracteeCount, speculateeCount
          * - status, workType, startDate, endDate, deadline, probability, searchText
+         * - externalId
          * - mergeTargetReservationId
+         * - openingStatus (multi-select bucket: "OPEN", "LOST", "CONTRACTED")
+         *   implicitly enables includeLost so LOST selections match.
          *
          * Supported operators:
          * - in: filter by multiple IDs, e.g. {"role":{"in":["uuid1","uuid2"]}}
@@ -21300,6 +25175,649 @@ export class Api<
         path: `/v2/opening/id/${id}`,
         method: "DELETE",
         secure: true,
+        ...params,
+      }),
+
+    /**
+     * @description Adds the current user as interested in the opening. Only the user themselves can add their own interest.
+     *
+     * @tags Projects:OpeningsV2
+     * @name AddInterestToOpeningV2
+     * @summary Add interest to an opening
+     * @request POST:/v2/opening/id/{id}/interest
+     * @secure
+     * @response `204` `void` No content
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    addInterestToOpeningV2: (id: string, params: RequestParams = {}) =>
+      this.request<void, Error>({
+        path: `/v2/opening/id/${id}/interest`,
+        method: "POST",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * @description Removes the current user's interest from the opening. Only the user themselves can remove their own interest.
+     *
+     * @tags Projects:OpeningsV2
+     * @name RemoveInterestFromOpeningV2
+     * @summary Remove interest from an opening
+     * @request DELETE:/v2/opening/id/{id}/interest
+     * @secure
+     * @response `204` `void` No content
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    removeInterestFromOpeningV2: (id: string, params: RequestParams = {}) =>
+      this.request<void, Error>({
+        path: `/v2/opening/id/${id}/interest`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * @description Returns every employee currently shortlisted as a candidate on the opening. A candidate represents an employee under consideration for the opening before they are promoted to contractee. Each row carries the candidate's `status`, `buyRate`, and `sellRate` alongside basic employee identity fields. Results are filtered to the candidates the caller is permitted to see.
+     *
+     * @tags Projects:OpeningsV2
+     * @name GetOpeningCandidatesV2
+     * @summary List candidates for an opening
+     * @request GET:/v2/opening/id/{id}/candidate
+     * @secure
+     * @response `200` `(CandidateResponseV2)[]` Candidates currently on the opening.
+     * @response `400` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    getOpeningCandidatesV2: (id: string, params: RequestParams = {}) =>
+      this.request<CandidateResponseV2[], Error>({
+        path: `/v2/opening/id/${id}/candidate`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Adds an employee as a candidate on the opening. The optional `status`, `buyRate`, and `sellRate` fields seed the initial candidate state; if omitted they default to unset and can be filled in later via PATCH. Returns `400` if the employee is already a candidate on this opening, if `employeeId` is missing, or if the employee cannot be candidated on this opening (e.g. validation in the underlying staffing rules).
+     *
+     * @tags Projects:OpeningsV2
+     * @name AddOpeningCandidateV2
+     * @summary Add a candidate to an opening
+     * @request POST:/v2/opening/id/{id}/candidate
+     * @secure
+     * @response `201` `CandidateResponseV2` The newly added candidate.
+     * @response `400` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    addOpeningCandidateV2: (
+      id: string,
+      data: CandidateCreateRequestV2,
+      params: RequestParams = {},
+    ) =>
+      this.request<CandidateResponseV2, Error>({
+        path: `/v2/opening/id/${id}/candidate`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Returns the candidate row for a single `(opening, employee)` pair. Responds `404` when the employee is not a candidate on this opening.
+     *
+     * @tags Projects:OpeningsV2
+     * @name GetOpeningCandidateByIdV2
+     * @summary Get a candidate by employee ID
+     * @request GET:/v2/opening/id/{id}/candidate/{employeeId}
+     * @secure
+     * @response `200` `CandidateResponseV2` The candidate row for the given opening/employee pair.
+     * @response `400` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    getOpeningCandidateByIdV2: (
+      id: string,
+      employeeId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<CandidateResponseV2, Error>({
+        path: `/v2/opening/id/${id}/candidate/${employeeId}`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description PATCH semantics: omit a property to leave it unchanged. Pass `null` for `status`, `buyRate`, or `sellRate` to clear the stored value. The `(opening, employee)` pair must already exist as a candidate; this endpoint does not create candidates — use POST for that.
+     *
+     * @tags Projects:OpeningsV2
+     * @name UpdateOpeningCandidateV2
+     * @summary Update a candidate on an opening
+     * @request PATCH:/v2/opening/id/{id}/candidate/{employeeId}
+     * @secure
+     * @response `200` `CandidateResponseV2` The updated candidate row.
+     * @response `400` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    updateOpeningCandidateV2: (
+      id: string,
+      employeeId: string,
+      data: CandidateUpdateRequestV2,
+      params: RequestParams = {},
+    ) =>
+      this.request<CandidateResponseV2, Error>({
+        path: `/v2/opening/id/${id}/candidate/${employeeId}`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Removes the candidate row for an `(opening, employee)` pair. Responds `404` when the employee is not a candidate on this opening, so callers cannot rely on idempotent delete — check existence first if a soft-delete experience is required. Any candidate note attached to the pair is left in place; delete the note explicitly via `DELETE /v2/opening/id/{id}/candidate-note/{employeeId}` if needed.
+     *
+     * @tags Projects:OpeningsV2
+     * @name DeleteOpeningCandidateV2
+     * @summary Remove a candidate from an opening
+     * @request DELETE:/v2/opening/id/{id}/candidate/{employeeId}
+     * @secure
+     * @response `204` `void` The candidate was removed.
+     * @response `400` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    deleteOpeningCandidateV2: (
+      id: string,
+      employeeId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, Error>({
+        path: `/v2/opening/id/${id}/candidate/${employeeId}`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * @description Returns the candidate notes the caller is allowed to see on this opening. A note is visible when the caller has `opening:full_read` on the opening (with a matching scope target), or when the caller is the employee the note is about. Rows the caller cannot see are silently filtered out. Returns 404 when the opening doesn't exist or is hidden from the caller.
+     *
+     * @tags Projects:OpeningsV2
+     * @name GetOpeningCandidateNotesV2
+     * @summary List candidate notes for an opening
+     * @request GET:/v2/opening/id/{id}/candidate-note
+     * @secure
+     * @response `200` `(CandidateNoteResponseV2)[]` OK
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    getOpeningCandidateNotesV2: (id: string, params: RequestParams = {}) =>
+      this.request<CandidateNoteResponseV2[], Error>({
+        path: `/v2/opening/id/${id}/candidate-note`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Creates or replaces a candidate note for an `(opening, employee)` pair. Returns 201 when no prior note existed and 200 when an existing note was replaced. Use `DELETE /v2/opening/id/{id}/candidate-note/{employeeId}` to clear an existing note. Requires the same permissions as managing buy/sell rates on a candidate.
+     *
+     * @tags Projects:OpeningsV2
+     * @name AddOpeningCandidateNoteV2
+     * @summary Upsert a candidate note on an opening
+     * @request POST:/v2/opening/id/{id}/candidate-note
+     * @secure
+     * @response `200` `CandidateNoteResponseV2` Replaced
+     * @response `201` `CandidateNoteResponseV2` Created
+     * @response `400` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    addOpeningCandidateNoteV2: (
+      id: string,
+      data: CandidateNoteCreateRequestV2,
+      params: RequestParams = {},
+    ) =>
+      this.request<CandidateNoteResponseV2, Error>({
+        path: `/v2/opening/id/${id}/candidate-note`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Returns the candidate note for a single `(opening, employee)` pair. Returns 404 when the note doesn't exist, the opening is hidden, or the caller lacks visibility on the row. Visibility matches the list endpoint: `opening:full_read` on the opening, or the caller reading their own note.
+     *
+     * @tags Projects:OpeningsV2
+     * @name GetOpeningCandidateNoteByEmployeeV2
+     * @summary Get a candidate note by employee ID
+     * @request GET:/v2/opening/id/{id}/candidate-note/{employeeId}
+     * @secure
+     * @response `200` `CandidateNoteResponseV2` OK
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    getOpeningCandidateNoteByEmployeeV2: (
+      id: string,
+      employeeId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<CandidateNoteResponseV2, Error>({
+        path: `/v2/opening/id/${id}/candidate-note/${employeeId}`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Deletes the candidate note for an `(opening, employee)` pair. Idempotent — returns 204 whether or not a note row existed. Note that deleting a note does not remove the candidate; conversely, removing the candidate from the opening leaves the note in place (call this endpoint explicitly if the note should be cleared too).
+     *
+     * @tags Projects:OpeningsV2
+     * @name DeleteOpeningCandidateNoteV2
+     * @summary Delete a candidate note from an opening
+     * @request DELETE:/v2/opening/id/{id}/candidate-note/{employeeId}
+     * @secure
+     * @response `204` `void` Deleted (idempotent)
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    deleteOpeningCandidateNoteV2: (
+      id: string,
+      employeeId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, Error>({
+        path: `/v2/opening/id/${id}/candidate-note/${employeeId}`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * @description Returns the contractee assigned to the opening, or an empty body when no contractee is set. The `visibleInCv` flag controls whether the contracted person is shown on CV exports for this opening.
+     *
+     * @tags Projects:OpeningsV2
+     * @name GetOpeningContracteeV2
+     * @summary List contractees for an opening
+     * @request GET:/v2/opening/id/{id}/contractee
+     * @secure
+     * @response `200` `ContracteeResponseV2` OK
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    getOpeningContracteeV2: (id: string, params: RequestParams = {}) =>
+      this.request<ContracteeResponseV2, Error>({
+        path: `/v2/opening/id/${id}/contractee`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Promotes an existing candidate on the opening to contractee. The employee referenced by `employeeId` must already be a candidate on this opening. If `visibleInCv` is omitted it defaults to `true`. Requires the `CanManageContractees` permission.
+     *
+     * @tags Projects:OpeningsV2
+     * @name AddOpeningContracteeV2
+     * @summary Add a contractee to an opening
+     * @request POST:/v2/opening/id/{id}/contractee
+     * @secure
+     * @response `201` `ContracteeResponseV2` Created
+     * @response `400` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    addOpeningContracteeV2: (
+      id: string,
+      data: ContracteeCreateRequestV2,
+      params: RequestParams = {},
+    ) =>
+      this.request<ContracteeResponseV2, Error>({
+        path: `/v2/opening/id/${id}/contractee`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Updates editable fields on the contractee row. Only fields present in the body are modified (PATCH semantics). Currently the only editable field is `visibleInCv`. Requires the `CanManageContractees` permission.
+     *
+     * @tags Projects:OpeningsV2
+     * @name UpdateOpeningContracteeV2
+     * @summary Update a contractee on an opening
+     * @request PATCH:/v2/opening/id/{id}/contractee/{employeeId}
+     * @secure
+     * @response `200` `ContracteeResponseV2` Updated
+     * @response `400` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    updateOpeningContracteeV2: (
+      id: string,
+      employeeId: string,
+      data: ContracteeUpdateRequestV2,
+      params: RequestParams = {},
+    ) =>
+      this.request<ContracteeResponseV2, Error>({
+        path: `/v2/opening/id/${id}/contractee/${employeeId}`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Removes the contractee row for the given employee on the opening. The candidate record is preserved so staffing history is retained. Requires the `CanManageContractees` permission. Idempotent: a 404 is returned only if the opening itself is not found.
+     *
+     * @tags Projects:OpeningsV2
+     * @name DeleteOpeningContracteeV2
+     * @summary Remove a contractee from an opening
+     * @request DELETE:/v2/opening/id/{id}/contractee/{employeeId}
+     * @secure
+     * @response `204` `void` No content
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    deleteOpeningContracteeV2: (
+      id: string,
+      employeeId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, Error>({
+        path: `/v2/opening/id/${id}/contractee/${employeeId}`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Projects:OpeningsV2
+     * @name GetOpeningShortlistedV2
+     * @summary List shortlisted employees for an opening (staffing only)
+     * @request GET:/v2/opening/id/{id}/shortlisted
+     * @secure
+     * @response `200` `(ReservationShortlistedEntryV2)[]` OK
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    getOpeningShortlistedV2: (id: string, params: RequestParams = {}) =>
+      this.request<ReservationShortlistedEntryV2[], Error>({
+        path: `/v2/opening/id/${id}/shortlisted`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Projects:OpeningsV2
+     * @name AddOpeningShortlistedV2
+     * @summary Shortlist an employee for an opening (staffing only)
+     * @request POST:/v2/opening/id/{id}/shortlisted
+     * @secure
+     * @response `201` `ReservationShortlistedEntryV2` Created (or already existed; the existing row is returned)
+     * @response `400` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    addOpeningShortlistedV2: (
+      id: string,
+      data: ReservationShortlistedCreateRequestV2,
+      params: RequestParams = {},
+    ) =>
+      this.request<ReservationShortlistedEntryV2, Error>({
+        path: `/v2/opening/id/${id}/shortlisted`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Projects:OpeningsV2
+     * @name DeleteOpeningShortlistedV2
+     * @summary Remove an employee from the shortlist (staffing only)
+     * @request DELETE:/v2/opening/id/{id}/shortlisted/{employeeId}
+     * @secure
+     * @response `204` `void` No content
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    deleteOpeningShortlistedV2: (
+      id: string,
+      employeeId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, Error>({
+        path: `/v2/opening/id/${id}/shortlisted/${employeeId}`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Projects:OpeningsV2
+     * @name GetOpeningUnsuitableV2
+     * @summary List employees marked unsuitable for an opening (staffing only)
+     * @request GET:/v2/opening/id/{id}/unsuitable
+     * @secure
+     * @response `200` `(ReservationUnsuitableEntryV2)[]` OK
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    getOpeningUnsuitableV2: (id: string, params: RequestParams = {}) =>
+      this.request<ReservationUnsuitableEntryV2[], Error>({
+        path: `/v2/opening/id/${id}/unsuitable`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Projects:OpeningsV2
+     * @name AddOpeningUnsuitableV2
+     * @summary Mark an employee unsuitable for an opening (staffing only)
+     * @request POST:/v2/opening/id/{id}/unsuitable
+     * @secure
+     * @response `201` `ReservationUnsuitableEntryV2` Created (or already existed; the existing row is returned)
+     * @response `400` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    addOpeningUnsuitableV2: (
+      id: string,
+      data: ReservationUnsuitableCreateRequestV2,
+      params: RequestParams = {},
+    ) =>
+      this.request<ReservationUnsuitableEntryV2, Error>({
+        path: `/v2/opening/id/${id}/unsuitable`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Projects:OpeningsV2
+     * @name DeleteOpeningUnsuitableV2
+     * @summary Unmark an employee unsuitable (staffing only)
+     * @request DELETE:/v2/opening/id/{id}/unsuitable/{employeeId}
+     * @secure
+     * @response `204` `void` No content
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    deleteOpeningUnsuitableV2: (
+      id: string,
+      employeeId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, Error>({
+        path: `/v2/opening/id/${id}/unsuitable/${employeeId}`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * @description Aggregated read endpoint that powers the candidate kanban board. Returns every employee related to the opening (contractee, candidate, shortlisted, unsuitable, interested) deduplicated into a single list, with all relation timestamps, candidate fields (status / rates / note), and the employee's own staffing preference attached per row. Bucketing into kanban lanes is intentionally not done server-side — the response carries data, not view structure. Permissions: - Requires opening:full_write on the opening (same gate as /shortlisted and /unsuitable). Callers without this scope receive 403 — there is no soft view of the board. - The endpoint refuses ABSENCE openings with 404, since absences do not have a staffing board.
+     *
+     * @tags Projects:OpeningsV2
+     * @name GetOpeningStaffingBoardV2
+     * @summary Get the staffing board for an opening
+     * @request GET:/v2/opening/id/{id}/staffing
+     * @secure
+     * @response `200` `StaffingBoardResponseV2` OK
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    getOpeningStaffingBoardV2: (id: string, params: RequestParams = {}) =>
+      this.request<StaffingBoardResponseV2, Error>({
+        path: `/v2/opening/id/${id}/staffing`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Returns the list of configured opening kanban statuses for the tenant, ordered by position.
+     *
+     * @tags Projects:OpeningsV2
+     * @name GetOpeningStatusesV2
+     * @summary Get opening kanban statuses
+     * @request GET:/v2/opening/statuses
+     * @secure
+     * @response `200` `(OpeningKanbanStatusV2)[]` OK
+     * @response `500` `Error`
+     */
+    getOpeningStatusesV2: (params: RequestParams = {}) =>
+      this.request<OpeningKanbanStatusV2[], Error>({
+        path: `/v2/opening/statuses`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Returns the list of configured candidate kanban statuses for the tenant, ordered by position.
+     *
+     * @tags Projects:OpeningsV2
+     * @name GetCandidateStatusesV2
+     * @summary Get candidate kanban statuses
+     * @request GET:/v2/opening/candidate-statuses
+     * @secure
+     * @response `200` `(CandidateKanbanStatusV2)[]` OK
+     * @response `403` `Error`
+     * @response `500` `Error`
+     */
+    getCandidateStatusesV2: (params: RequestParams = {}) =>
+      this.request<CandidateKanbanStatusV2[], Error>({
+        path: `/v2/opening/candidate-statuses`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Returns all openings for the given projectlike (project or opportunity) with their candidates and contractees. For openings without a contractee, each candidate's availability is calculated per interval (same interval approach as the projectlike_allocation endpoint) over the requested date range.
+     *
+     * @tags Projects:OpeningsV2
+     * @name GetProjectlikeOpeningsV2
+     * @summary Get openings for a projectlike with per-candidate availability
+     * @request GET:/v2/projectlike/id/{id}/openings
+     * @secure
+     * @response `200` `ProjectlikeOpeningsResponseV2` OK
+     * @response `400` `Error`
+     * @response `401` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    getProjectlikeOpeningsV2: (
+      id: string,
+      query: {
+        /**
+         * Start date for the availability range (inclusive). Format YYYY-MM-DD.
+         * @format date
+         */
+        startDate: string;
+        /**
+         * End date for the availability range (exclusive). Format YYYY-MM-DD.
+         * @format date
+         */
+        endDate: string;
+        /**
+         * The interval type for grouping candidate availability. Default is month.
+         * @default "month"
+         */
+        intervalType?: "week" | "month";
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<ProjectlikeOpeningsResponseV2, Error>({
+        path: `/v2/projectlike/id/${id}/openings`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
         ...params,
       }),
 
@@ -21905,15 +26423,39 @@ export class Api<
         limit?: number;
         /** @default 0 */
         offset?: number;
-        /** @default "createdAt" */
-        sortBy?: "createdAt" | "updatedAt" | "name";
+        /**
+         * Field to sort by. `companyType` sorts by company type (joins
+         * CompanyDetails); rows missing details sort last. `externalId`
+         * sorts by external identifier; rows without one sort last.
+         * `parent` sorts by the parent company's name; companies without
+         * a parent sort last.
+         * @default "createdAt"
+         */
+        sortBy?:
+          | "createdAt"
+          | "updatedAt"
+          | "name"
+          | "companyType"
+          | "externalId"
+          | "parent";
         /** @default "desc" */
         orderBy?: "asc" | "desc";
         /**
-         * JSON filter string. Supported fields: id, externalId, name, description, leadId, parentId, createdAt, updatedAt, startDate, endDate, searchText.
+         * JSON filter string. Supported keys:
+         *   - id, externalId, name, description, leadId, parentId, addressId — equals / in
+         *   - createdAt, updatedAt — timestamp operators
+         *   - startDate, endDate — date operators
+         *   - companyType — equals / in
+         *   - status, size, countryId — equals / in (CompanyDetails)
+         *   - offeringId, skillId — equals / in (matches companies linked to the given offering/skill)
+         *   - managerId — equals / in (matches companies with the given employee as manager)
+         *   - searchText — case-insensitive substring match across name, description, externalId,
+         *     businessId, taxCode, and location. For callers with write scope on a row, also matches
+         *     internalNotes and manager name.
          *
          * Example to find by externalId: `{"externalId":{"equals":"COMP-001"}}`
-         * Example to search by name: `{"searchText":"Acme"}`
+         * Example to filter by status and country: `{"status":{"in":["ACTIVE"]},"countryId":{"equals":"FI"}}`
+         * Example to search by text: `{"searchText":"Acme"}`
          */
         filter?: string;
       },
@@ -21946,6 +26488,7 @@ export class Api<
      * @response `400` `Error`
      * @response `401` `Error`
      * @response `403` `Error`
+     * @response `409` `Error`
      * @response `500` `Error`
      */
     createCompany: (data: CompanyCreateRequest, params: RequestParams = {}) =>
@@ -21995,6 +26538,7 @@ export class Api<
      * @response `401` `Error`
      * @response `403` `Error`
      * @response `404` `Error`
+     * @response `409` `Error`
      * @response `500` `Error`
      */
     updateCompanyById: (
@@ -22039,20 +26583,121 @@ export class Api<
      * No description
      *
      * @tags Core Data:Companies
+     * @name GetCompanyByExternalId
+     * @summary Get company by external ID
+     * @request GET:/v3/companies/external_id/{external_id}
+     * @secure
+     * @response `200` `CompanyResponse` Company details
+     * @response `400` `Error`
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `409` `Error`
+     * @response `500` `Error`
+     */
+    getCompanyByExternalId: (externalId: string, params: RequestParams = {}) =>
+      this.request<CompanyResponse, Error>({
+        path: `/v3/companies/external_id/${externalId}`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:Companies
+     * @name UpdateCompanyByExternalId
+     * @summary Update company by external ID
+     * @request PATCH:/v3/companies/external_id/{external_id}
+     * @secure
+     * @response `200` `CompanyResponse` Company updated successfully
+     * @response `400` `Error`
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `409` `Error`
+     * @response `500` `Error`
+     */
+    updateCompanyByExternalId: (
+      externalId: string,
+      data: CompanyUpdateRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<CompanyResponse, Error>({
+        path: `/v3/companies/external_id/${externalId}`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:Companies
+     * @name DeleteCompanyByExternalId
+     * @summary Delete company by external ID
+     * @request DELETE:/v3/companies/external_id/{external_id}
+     * @secure
+     * @response `204` `void` Company deleted successfully
+     * @response `400` `Error`
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `409` `Error`
+     * @response `500` `Error`
+     */
+    deleteCompanyByExternalId: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, Error>({
+        path: `/v3/companies/external_id/${externalId}`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:Companies
      * @name GetCompanyManagers
      * @summary List company managers
      * @request GET:/v3/companies/{id}/managers
      * @secure
-     * @response `200` `ManagerListResponse` List of company managers
+     * @response `200` `CompanyManagerListResponse` List of company managers
      * @response `401` `Error`
      * @response `403` `Error`
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    getCompanyManagers: (id: string, params: RequestParams = {}) =>
-      this.request<ManagerListResponse, Error>({
+    getCompanyManagers: (
+      id: string,
+      query?: {
+        /**
+         * Maximum number of items to return. If not specified, returns all results.
+         * @min 1
+         * @max 1000
+         */
+        limit?: number;
+        /**
+         * Number of items to skip (for pagination)
+         * @min 0
+         * @default 0
+         */
+        offset?: number;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<CompanyManagerListResponse, Error>({
         path: `/v3/companies/${id}/managers`,
         method: "GET",
+        query: query,
         secure: true,
         format: "json",
         ...params,
@@ -22066,7 +26711,7 @@ export class Api<
      * @summary Add company manager
      * @request POST:/v3/companies/{id}/managers
      * @secure
-     * @response `201` `ManagerResponse` Manager added successfully
+     * @response `201` `CompanyManagerResponse` Manager added successfully
      * @response `400` `Error`
      * @response `401` `Error`
      * @response `403` `Error`
@@ -22079,7 +26724,7 @@ export class Api<
       data: ManagerCreateRequest,
       params: RequestParams = {},
     ) =>
-      this.request<ManagerResponse, Error>({
+      this.request<CompanyManagerResponse, Error>({
         path: `/v3/companies/${id}/managers`,
         method: "POST",
         body: data,
@@ -22097,7 +26742,7 @@ export class Api<
      * @summary Update company manager
      * @request PATCH:/v3/companies/{id}/managers/{managerId}
      * @secure
-     * @response `200` `ManagerResponse` Manager updated successfully
+     * @response `200` `CompanyManagerResponse` Manager updated successfully
      * @response `400` `Error`
      * @response `401` `Error`
      * @response `403` `Error`
@@ -22111,7 +26756,7 @@ export class Api<
       data: ManagerUpdateRequest,
       params: RequestParams = {},
     ) =>
-      this.request<ManagerResponse, Error>({
+      this.request<CompanyManagerResponse, Error>({
         path: `/v3/companies/${id}/managers/${managerId}`,
         method: "PATCH",
         body: data,
@@ -22155,16 +26800,34 @@ export class Api<
      * @summary List company members
      * @request GET:/v3/companies/{id}/members
      * @secure
-     * @response `200` `MemberListResponse` List of company members
+     * @response `200` `CompanyMemberListResponse` List of company members
      * @response `401` `Error`
      * @response `403` `Error`
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    getCompanyMembers: (id: string, params: RequestParams = {}) =>
-      this.request<MemberListResponse, Error>({
+    getCompanyMembers: (
+      id: string,
+      query?: {
+        /**
+         * Maximum number of items to return. If not specified, returns all results.
+         * @min 1
+         * @max 1000
+         */
+        limit?: number;
+        /**
+         * Number of items to skip (for pagination)
+         * @min 0
+         * @default 0
+         */
+        offset?: number;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<CompanyMemberListResponse, Error>({
         path: `/v3/companies/${id}/members`,
         method: "GET",
+        query: query,
         secure: true,
         format: "json",
         ...params,
@@ -22178,11 +26841,12 @@ export class Api<
      * @summary Add company members
      * @request POST:/v3/companies/{id}/members
      * @secure
-     * @response `201` `MemberListResponse` Members added successfully
+     * @response `201` `AddedMembersResponse` Newly added members
      * @response `400` `Error`
      * @response `401` `Error`
      * @response `403` `Error`
      * @response `404` `Error`
+     * @response `409` `Error`
      * @response `500` `Error`
      */
     addCompanyMembers: (
@@ -22190,7 +26854,7 @@ export class Api<
       data: MembersCreateRequest,
       params: RequestParams = {},
     ) =>
-      this.request<MemberListResponse, Error>({
+      this.request<AddedMembersResponse, Error>({
         path: `/v3/companies/${id}/members`,
         method: "POST",
         body: data,
@@ -22208,7 +26872,7 @@ export class Api<
      * @summary Replace all company members
      * @request PUT:/v3/companies/{id}/members
      * @secure
-     * @response `200` `MemberListResponse` Members synced successfully
+     * @response `200` `CompanyMemberListResponse` Members synced successfully
      * @response `400` `Error`
      * @response `401` `Error`
      * @response `403` `Error`
@@ -22220,7 +26884,7 @@ export class Api<
       data: MembersCreateRequest,
       params: RequestParams = {},
     ) =>
-      this.request<MemberListResponse, Error>({
+      this.request<CompanyMemberListResponse, Error>({
         path: `/v3/companies/${id}/members`,
         method: "PUT",
         body: data,
@@ -22257,6 +26921,58 @@ export class Api<
       }),
 
     /**
+     * @description Returns a paginated, sortable list of employees whose primary membership is the given company (Employee.companyId). Each row is denormalized with the employee's name, title, seniority, primary team, office, and current business country. **Permissions**: Caller must have read scope on the Company organization unit, AND read scope on the `employee` concept. Results are filtered to the employees the caller is permitted to see.
+     *
+     * @tags Core Data:Companies
+     * @name GetCompanyEmployees
+     * @summary List company employees
+     * @request GET:/v3/companies/{id}/employees
+     * @secure
+     * @response `200` `CompanyEmployeeListResponse` List of company employees
+     * @response `400` `Error`
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    getCompanyEmployees: (
+      id: string,
+      query?: {
+        /**
+         * Maximum number of items to return. If not specified, returns all results.
+         * @min 1
+         * @max 1000
+         */
+        limit?: number;
+        /**
+         * Number of items to skip (for pagination)
+         * @min 0
+         * @default 0
+         */
+        offset?: number;
+        /** Field to sort by. Default is name. */
+        sortBy?:
+          | "name"
+          | "title"
+          | "seniority"
+          | "team"
+          | "office"
+          | "businessCountry";
+        /** Sort direction. Default is asc. */
+        orderBy?: "asc" | "desc";
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<CompanyEmployeeListResponse, Error>({
+        path: `/v3/companies/${id}/employees`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
      * No description
      *
      * @tags Core Data:Companies
@@ -22264,16 +26980,34 @@ export class Api<
      * @summary List company offerings
      * @request GET:/v3/companies/{id}/offerings
      * @secure
-     * @response `200` `OfferingListResponse` List of company offerings
+     * @response `200` `CompanyOfferingListResponse` List of company offerings
      * @response `401` `Error`
      * @response `403` `Error`
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    getCompanyOfferings: (id: string, params: RequestParams = {}) =>
-      this.request<OfferingListResponse, Error>({
+    getCompanyOfferings: (
+      id: string,
+      query?: {
+        /**
+         * Maximum number of items to return. If not specified, returns all results.
+         * @min 1
+         * @max 1000
+         */
+        limit?: number;
+        /**
+         * Number of items to skip (for pagination)
+         * @min 0
+         * @default 0
+         */
+        offset?: number;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<CompanyOfferingListResponse, Error>({
         path: `/v3/companies/${id}/offerings`,
         method: "GET",
+        query: query,
         secure: true,
         format: "json",
         ...params,
@@ -22287,11 +27021,12 @@ export class Api<
      * @summary Add company offerings
      * @request POST:/v3/companies/{id}/offerings
      * @secure
-     * @response `201` `OfferingListResponse` Offerings added successfully
+     * @response `201` `AddedOfferingsResponse` Newly added offerings
      * @response `400` `Error`
      * @response `401` `Error`
      * @response `403` `Error`
      * @response `404` `Error`
+     * @response `409` `Error`
      * @response `500` `Error`
      */
     addCompanyOfferings: (
@@ -22299,7 +27034,7 @@ export class Api<
       data: OfferingsCreateRequest,
       params: RequestParams = {},
     ) =>
-      this.request<OfferingListResponse, Error>({
+      this.request<AddedOfferingsResponse, Error>({
         path: `/v3/companies/${id}/offerings`,
         method: "POST",
         body: data,
@@ -22317,7 +27052,7 @@ export class Api<
      * @summary Replace all company offerings
      * @request PUT:/v3/companies/{id}/offerings
      * @secure
-     * @response `200` `OfferingListResponse` Offerings synced successfully
+     * @response `200` `CompanyOfferingListResponse` Offerings synced successfully
      * @response `400` `Error`
      * @response `401` `Error`
      * @response `403` `Error`
@@ -22329,7 +27064,7 @@ export class Api<
       data: OfferingsCreateRequest,
       params: RequestParams = {},
     ) =>
-      this.request<OfferingListResponse, Error>({
+      this.request<CompanyOfferingListResponse, Error>({
         path: `/v3/companies/${id}/offerings`,
         method: "PUT",
         body: data,
@@ -22360,6 +27095,291 @@ export class Api<
     ) =>
       this.request<void, Error>({
         path: `/v3/companies/${id}/offerings/${offeringId}`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:Companies
+     * @name GetCompanySkills
+     * @summary List company skills
+     * @request GET:/v3/companies/{id}/skills
+     * @secure
+     * @response `200` `CompanySkillsListResponse` List of skills attached to the company
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    getCompanySkills: (
+      id: string,
+      query?: {
+        /**
+         * Maximum number of items to return. If not specified, returns all results.
+         * @min 1
+         * @max 1000
+         */
+        limit?: number;
+        /**
+         * Number of items to skip (for pagination)
+         * @min 0
+         * @default 0
+         */
+        offset?: number;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<CompanySkillsListResponse, Error>({
+        path: `/v3/companies/${id}/skills`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:Companies
+     * @name AddCompanySkill
+     * @summary Add a skill to a company
+     * @request POST:/v3/companies/{id}/skills
+     * @secure
+     * @response `201` `CompanySkillReference` Skill added successfully
+     * @response `400` `Error`
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    addCompanySkill: (
+      id: string,
+      data: CompanySkillCreateRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<CompanySkillReference, Error>({
+        path: `/v3/companies/${id}/skills`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:Companies
+     * @name ReplaceCompanySkills
+     * @summary Replace the full set of skills attached to a company
+     * @request PUT:/v3/companies/{id}/skills
+     * @secure
+     * @response `200` `CompanySkillsListResponse` Resulting list of skills
+     * @response `400` `Error`
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    replaceCompanySkills: (
+      id: string,
+      data: CompanySkillsReplaceRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<CompanySkillsListResponse, Error>({
+        path: `/v3/companies/${id}/skills`,
+        method: "PUT",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:Companies
+     * @name RemoveCompanySkill
+     * @summary Remove a skill from a company
+     * @request DELETE:/v3/companies/{id}/skills/{skillId}
+     * @secure
+     * @response `204` `void` Skill removed successfully
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    removeCompanySkill: (
+      id: string,
+      skillId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, Error>({
+        path: `/v3/companies/${id}/skills/${skillId}`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:Companies
+     * @name GetCompanyExternalLinks
+     * @summary List company external links
+     * @request GET:/v3/companies/{id}/external-links
+     * @secure
+     * @response `200` `ExternalLinkListResponse` List of external links attached to the company
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    getCompanyExternalLinks: (
+      id: string,
+      query?: {
+        /**
+         * Maximum number of items to return. If not specified, returns all results.
+         * @min 1
+         * @max 1000
+         */
+        limit?: number;
+        /**
+         * Number of items to skip (for pagination)
+         * @min 0
+         * @default 0
+         */
+        offset?: number;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<ExternalLinkListResponse, Error>({
+        path: `/v3/companies/${id}/external-links`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:Companies
+     * @name AddCompanyExternalLink
+     * @summary Add an external link to a company
+     * @request POST:/v3/companies/{id}/external-links
+     * @secure
+     * @response `201` `ExternalLinkResponse` External link added successfully
+     * @response `400` `Error`
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    addCompanyExternalLink: (
+      id: string,
+      data: ExternalLinkCreateRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<ExternalLinkResponse, Error>({
+        path: `/v3/companies/${id}/external-links`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:Companies
+     * @name ReplaceCompanyExternalLinks
+     * @summary Replace the full set of external links attached to a company
+     * @request PUT:/v3/companies/{id}/external-links
+     * @secure
+     * @response `200` `ExternalLinkListResponse` Resulting list of external links
+     * @response `400` `Error`
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    replaceCompanyExternalLinks: (
+      id: string,
+      data: ExternalLinksReplaceRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<ExternalLinkListResponse, Error>({
+        path: `/v3/companies/${id}/external-links`,
+        method: "PUT",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:Companies
+     * @name UpdateCompanyExternalLink
+     * @summary Update a company external link
+     * @request PATCH:/v3/companies/{id}/external-links/{linkId}
+     * @secure
+     * @response `200` `ExternalLinkResponse` External link updated
+     * @response `400` `Error`
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    updateCompanyExternalLink: (
+      id: string,
+      linkId: string,
+      data: ExternalLinkUpdateRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<ExternalLinkResponse, Error>({
+        path: `/v3/companies/${id}/external-links/${linkId}`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:Companies
+     * @name RemoveCompanyExternalLink
+     * @summary Remove an external link from a company
+     * @request DELETE:/v3/companies/{id}/external-links/{linkId}
+     * @secure
+     * @response `204` `void` External link removed successfully
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    removeCompanyExternalLink: (
+      id: string,
+      linkId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, Error>({
+        path: `/v3/companies/${id}/external-links/${linkId}`,
         method: "DELETE",
         secure: true,
         ...params,
