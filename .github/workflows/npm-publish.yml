@@ -20,8 +20,8 @@ jobs:
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org/
-      - name: Update npm
-        run: npm install -g npm@10.9.4
+      - name: Check npm version
+        run: npm --version
       - run: npm ci
       - run: npm run build
       - name: Publish NPM
