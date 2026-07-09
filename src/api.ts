@@ -159,6 +159,13 @@ export enum AllocationModeEnum {
   Workdays = "workdays",
 }
 
+/** Controls visibility of the employee to partner companies (Agileday Connect). HIDDEN: The employee is not visible to any partner company. ALL: The employee is visible to every partner company. SELECTED_PARTNER: The employee is visible only to the partner companies listed in visibleForCompanies. */
+export enum EmployeePartnerVisibility {
+  HIDDEN = "HIDDEN",
+  ALL = "ALL",
+  SELECTED_PARTNER = "SELECTED_PARTNER",
+}
+
 /** The interval to freeze the time card (month or week) */
 export enum FreezeInterval {
   Month = "month",
@@ -338,6 +345,18 @@ export type AbsenceRequestResponseData = AbsenceRequestBase & {
    */
   approverAvatarFileId?: string;
   /**
+   * The ID of the requesting employee's direct supervisor
+   * @format uuid
+   */
+  supervisorId?: string;
+  /** The name of the requesting employee's direct supervisor */
+  supervisorName?: string;
+  /**
+   * The avatar file ID of the requesting employee's direct supervisor
+   * @format uuid
+   */
+  supervisorAvatarFileId?: string;
+  /**
    * The number of working days in the absence period
    * @format int32
    */
@@ -346,6 +365,32 @@ export type AbsenceRequestResponseData = AbsenceRequestBase & {
   status: "pending" | "approved" | "changes_requested";
   /** Whether the current user can approve this absence request */
   canApprove: boolean;
+  /**
+   * When the absence request was created
+   * @format date-time
+   */
+  createdAt?: string;
+  /**
+   * The ID of the requesting employee's primary team
+   * @format uuid
+   */
+  teamId?: string;
+  /** The name of the requesting employee's primary team */
+  teamName?: string;
+  /**
+   * The ID of the requesting employee's business unit
+   * @format uuid
+   */
+  businessUnitId?: string;
+  /** The name of the requesting employee's business unit */
+  businessUnitName?: string;
+  /**
+   * The ID of the requesting employee's company
+   * @format uuid
+   */
+  companyId?: string;
+  /** The name of the requesting employee's company */
+  companyName?: string;
   /** All comments on this absence request */
   comments?: AbsenceRequestComment[];
 };
@@ -507,6 +552,45 @@ export interface ActualsSummaryResponse {
   pagination: PaginationInfo;
   /** List of week start dates for the month */
   weeks: string[];
+  /** Timecard freeze cadence for the tenant. Only present when the request set `detailed: true`. */
+  freezeInterval?: "month" | "week";
+  /** Per-week tenant-wide freeze status for the month's weeks. Only present when the request set `detailed: true`. */
+  weekFreezeInfo?: SummaryWeekFreezeInfo[];
+  /** True when every DUE (employee, week) has a SUBMITTED timecard, computed over the FULL filter-matching set (not just this page) so the "all cards submitted" banner is accurate regardless of paging. A (employee, week) is due when the week has ended, the employee was active that week, and the week had expected work (working days after holidays, or an allocation). Only present when `detailed: true`. */
+  allSubmitted?: boolean;
+  /** Number of distinct employees with at least one due-but-unsubmitted week, over the full filter-matching set. Only present when `detailed: true`. */
+  unsubmittedCount?: number;
+  /** Group rows when `groupBy` is an org dimension (team / businessUnit / company / country): per-group size + per-week submitted counts over the full filter/scope set, paginated by group. Absent for `groupBy: employee`. `employees` is empty in this mode; expand a group by re-querying with the matching filter field. */
+  groups?: GroupWeeklySummary[];
+}
+
+export interface GroupWeeklySummary {
+  /** Org-unit or country id, or "none" for the ungrouped (no team / business unit / company / country) bucket. */
+  id: string;
+  name: string;
+  /** Employees in the group (the "total" denominator per week). */
+  employeeCount: number;
+  weeklySubmitted: GroupWeekSubmission[];
+}
+
+export interface GroupWeekSubmission {
+  /** @format date */
+  weekStartDate: string;
+  /** Employees in the group with a SUBMITTED timecard that week. */
+  submitted: number;
+}
+
+export interface SummaryWeekFreezeInfo {
+  /**
+   * Start date (Monday) of the week.
+   * @format date
+   */
+  week: string;
+  /**
+   * When this week's timecards freeze tenant-wide. Null when no freeze settings are configured. The week is considered frozen once this time has passed. Matches the /v1 timecards endpoint's weekFreezeInfo shape so the client's getWeekFreezeStatus can be reused.
+   * @format date-time
+   */
+  freezesAt?: string | null;
 }
 
 export interface EmployeeWeeklyHours {
@@ -519,6 +603,20 @@ export interface EmployeeWeeklyHours {
   name: string;
   /** Weekly hour summaries for each week in the month */
   weeklyHours: WeeklyHourSummary[];
+  /**
+   * Employee start date. Only present (with detailed=true) when set; omitted otherwise.
+   * @format date
+   */
+  startDate?: string;
+  /**
+   * Employee end date. Only present (with detailed=true) when set; omitted otherwise.
+   * @format date
+   */
+  endDate?: string;
+  /** Employee's primary team. Only present when the request set `detailed: true`. Powers the summary's "by team" grouping. */
+  primaryTeam?: BreakdownNamedRef;
+  /** Employee's commercial roles. Only present when the request set `detailed: true`. */
+  roles?: BreakdownNamedRef[];
 }
 
 export interface WeeklyHourSummary {
@@ -536,7 +634,136 @@ export interface WeeklyHourSummary {
   hoursFormatted?: string;
   /** Status code for the week (0=not submitted, 1=submitted, 2=approved) */
   status: number;
+  /** Raw timecard status for the week. Only present when the request set `detailed: true`. NEW is used for weeks with no timecard yet. SUBMITTED and APPROVED both count as submitted for the banner. */
+  timecardStatus?:
+    | "SUBMITTED"
+    | "SAVED"
+    | "NEW"
+    | "APPROVED"
+    | "CHANGE_REQUESTED";
+  /** Total reported minutes for the week. Only present when the request set `detailed: true`. */
+  minutes?: number;
+  /**
+   * When the week's timecard was frozen, if any. Only present (with detailed=true) when set.
+   * @format date-time
+   */
+  frozenAt?: string;
+  /**
+   * Per-employee unfreeze grace deadline for the week, if any. Only present (with detailed=true) when set.
+   * @format date-time
+   */
+  unfrozenUntil?: string;
 }
+
+export type ActualsSummaryQuery = PaginationParams & {
+  /**
+   * Month to summarise, in YYYY-MM format.
+   * @pattern ^\d{4}-\d{2}$
+   * @example "2026-05"
+   */
+  month: string;
+  /**
+   * Roster grouping (detailed mode). `employee` returns the paged employee roster. The org dimensions (`team`, `businessUnit`, `company`, `country`) return paged group rows (id, name, employeeCount, per-week submitted counts) over the full filter/scope set; the client lazy-loads a group's employees by re-querying with the matching filter field (`primaryTeamId`, `businessUnitId`, `companyId`, or `country`).
+   * @default "employee"
+   */
+  groupBy?: "employee" | "team" | "businessUnit" | "company" | "country";
+  /**
+   * Roster sort field (detailed mode). `primaryTeam` sorts by team name with a name tie-break; nulls last.
+   * @default "name"
+   */
+  sortBy?: "name" | "primaryTeam";
+  /**
+   * Roster sort direction (detailed mode).
+   * @default "asc"
+   */
+  sortDirection?: "asc" | "desc";
+  /**
+   * When true, each employee also carries startDate/endDate, primaryTeam and roles, each week carries the raw timecardStatus, minutes and freeze timestamps, and the response includes freezeInterval + weekFreezeInfo. This is the full shape the in-app Actuals summary tab needs (team grouping + per-week submission/freeze state). When false the lightweight hours+status shape is returned (bulk export / download).
+   * @default false
+   */
+  detailed?: boolean;
+  /**
+   * Boolean expression for narrowing the employee set. Supported fields:
+   *   - Direct Employee columns: `id`, `name`, `firstName`, `lastName`,
+   *     `email`, `segment`, `office`, `primaryTeamId`,
+   *     `businessUnitId`, `companyId`, `supervisorId`.
+   *   - Relation filters (resolved via EXISTS subqueries): `roles`,
+   *     `skills`, `country`.
+   * Pass an empty object `{}` (or omit) to skip filtering. Unknown
+   * fields are silently pruned.
+   * @example {"primaryTeamId":{"in":["a1b2c3d4-e5f6-7890-abcd-ef1234567890"]},"name":{"contains":"alice"}}
+   */
+  filter?: BackendBoolExp;
+};
+
+export type ActualsBreakdownQuery = PaginationParams & {
+  /** @format date */
+  hoursStartDate: string;
+  /** @format date */
+  hoursEndDate: string;
+  /**
+   * Boolean expression for narrowing the result set. Supported fields:
+   *   - Direct Employee columns: `id`, `name`, `firstName`,
+   *     `lastName`, `email`, `segment`, `office`, `primaryTeamId`,
+   *     `businessUnitId`, `companyId`, `supervisorId`.
+   *   - Employee relations (resolved via EXISTS subqueries):
+   *     `roles`, `skills`, `country`.
+   *   - Context (customer/project drawer): `customerId`,
+   *     `projectlikeId`. When present, the employee list is
+   *     restricted to those with reported hours OR allocations
+   *     matching the context within the requested date range.
+   * Pass an empty object `{}` (or omit) to skip filtering. Unknown
+   * fields are silently pruned.
+   * @example {"customerId":{"equals":"a1b2c3d4-e5f6-7890-abcd-ef1234567890"}}
+   */
+  filter?: BackendBoolExp;
+};
+
+export interface BreakdownNamedRef {
+  /** @format uuid */
+  id: string;
+  name: string;
+}
+
+/**
+ * Request-side counterpart to `PaginationInfo`. POST endpoints that
+ * paginate should embed these properties (page, pageSize) in their
+ * request body so the same shape is used across the API.
+ */
+export interface PaginationParams {
+  /**
+   * One-based page number (default 1).
+   * @min 1
+   * @default 1
+   */
+  page?: number;
+  /**
+   * Items per page (default 50, max 100).
+   * @min 1
+   * @max 100
+   * @default 50
+   */
+  pageSize?: number;
+}
+
+/** A comparison expression using a filter operator */
+export type BackendComparisonExp = Record<
+  string,
+  string | number | boolean | (string | number)[]
+>;
+
+/**
+ * A boolean expression for filtering
+ * @example {"name":{"contains":"John"},"age":{"greater_than":25},"_and":[{"department":{"equals":"Engineering"}},{"skills":{"contains":"Go"}}],"_or":[{"title":{"equals":"Senior Developer"}},{"level":{"greater_than_equal":5}}]}
+ */
+// Generated by patch-generated-api.js
+export interface BackendBoolExp {
+  [key: string]:
+    | BackendComparisonExp
+    | BackendBoolExp
+    | BackendBoolExp[];
+}
+// End of patch-generated-api.js
 
 export interface Address {
   /** @format uuid */
@@ -1085,6 +1312,13 @@ export interface AvatarUpdateResponse {
 export interface BankDetails {
   /** @format uuid */
   id: string;
+  /**
+   * The employee these bank details belong to. Always populated by the
+   * cross-employee list endpoint (GET /v1/bank_details); omitted by the
+   * per-employee endpoint where the employee is already in the path.
+   * @format uuid
+   */
+  employeeId?: string | null;
   bankName?: string | null;
   bankAccountHolderName?: string | null;
   bankAccountNumber?: string | null;
@@ -1172,6 +1406,8 @@ export interface InvoiceBase {
   uninvoicedUntilDate?: string;
   /** Status of the invoice */
   status?: "DRAFT" | "CREATED" | "READY_FOR_EXPORT" | "EXPORTED" | "DELETED";
+  /** Whether the invoice attachment is sent to the finance integration. When omitted on creation, defaults to the project's sendAttachmentToIntegrationDefault setting. Via PATCH it stays editable until the invoice is EXPORTED or DELETED; via PUT it is only editable while the invoice is unlocked, and omitting it preserves the current value. */
+  sendAttachmentToIntegration?: boolean;
 }
 
 export type InvoicesResponse = InvoiceBase & {
@@ -1370,11 +1606,6 @@ export interface InvoiceOtherRowBase {
    */
   checkedById?: string;
   /**
-   * Vat rate id
-   * @format uuid
-   */
-  vatRateId?: string;
-  /**
    * Vat external id
    * @format uuid
    */
@@ -1392,8 +1623,13 @@ export type InvoiceOtherRow = InvoiceOtherRowBase & {
    * @format uuid
    */
   id?: string;
-  /** Vat percentage */
-  vatPercentage?: number;
+  /**
+   * VAT rate id of the row, or null when the row carries no VAT
+   * @format uuid
+   */
+  vatRateId?: string | null;
+  /** VAT percentage of the row, or null when the row carries no VAT */
+  vatPercentage?: number | null;
   /** Vat code of the row */
   vatCode?: string;
   /** Name of the product */
@@ -1763,6 +1999,111 @@ export interface ErrorResponse {
   message?: string;
 }
 
+/** A certificate record */
+export interface CertificateV2 {
+  /**
+   * Unique identifier
+   * @format uuid
+   */
+  id: string;
+  /** Display name (e.g. "AWS Solutions Architect") */
+  name: string;
+  /** Optional human-readable description */
+  description: string | null;
+  /** Optional issuing company */
+  company: string | null;
+  /** Optional location */
+  location: string | null;
+  /** Optional external identifier for integrations */
+  externalId: string | null;
+  /**
+   * When the certificate was created
+   * @format date-time
+   */
+  createdAt: string;
+  /**
+   * When the certificate was last modified
+   * @format date-time
+   */
+  updatedAt: string;
+}
+
+/** A paginated list of certificates */
+export interface CertificateListResponseV2 {
+  data: CertificateV2[];
+  pagination: PaginationInfo;
+}
+
+/** Request body for creating a certificate */
+export interface CertificateCreateRequestV2 {
+  /**
+   * Display name
+   * @minLength 1
+   * @maxLength 255
+   */
+  name: string;
+  /**
+   * Optional human-readable description
+   * @maxLength 1024
+   */
+  description?: string | null;
+  /**
+   * Optional issuing company
+   * @maxLength 255
+   */
+  company?: string | null;
+  /**
+   * Optional location
+   * @maxLength 255
+   */
+  location?: string | null;
+  /**
+   * Optional external identifier for integrations
+   * @maxLength 255
+   */
+  externalId?: string | null;
+}
+
+/**
+ * Request body for updating a certificate. Only provided fields are
+ * updated; `description`, `company`, `location` and `externalId` follow
+ * tri-state PATCH semantics: omitted keeps the existing value, `null`
+ * clears it, a value sets it.
+ */
+export interface CertificateUpdateRequestV2 {
+  /**
+   * Display name
+   * @minLength 1
+   * @maxLength 255
+   */
+  name?: string;
+  /**
+   * Optional human-readable description
+   * @maxLength 1024
+   */
+  description?: string | null;
+  /**
+   * Optional issuing company
+   * @maxLength 255
+   */
+  company?: string | null;
+  /**
+   * Optional location
+   * @maxLength 255
+   */
+  location?: string | null;
+  /**
+   * Optional external identifier for integrations
+   * @maxLength 255
+   */
+  externalId?: string | null;
+}
+
+export interface CertificateErrorResponseV2 {
+  /** Human-readable error message */
+  message: string;
+}
+
 /** Represents a commercial role in the system */
 export interface CommercialRole {
   /**
@@ -1781,6 +2122,14 @@ export interface CommercialRole {
    * @maxLength 1000
    */
   description?: string | null;
+  /**
+   * Identifier of the role in an external system (e.g. CRM, HRIS).
+   * Used to correlate this role with records imported from third-party
+   * sources. Null when no external mapping is set. Unique across roles
+   * when set.
+   * @maxLength 255
+   */
+  externalId?: string | null;
   /**
    * Indicates whether employees with this role can self-allocate to projects.
    * When true, employees can assign themselves to opportunities/projects
@@ -1813,6 +2162,13 @@ export interface CommercialRoleCreateRequest {
    */
   description?: string | null;
   /**
+   * Identifier of the role in an external system (optional). Use to
+   * correlate this role with imports from third-party sources. Must be
+   * unique across roles when set; a duplicate returns 409.
+   * @maxLength 255
+   */
+  externalId?: string | null;
+  /**
    * Whether employees with this role can self-allocate to projects.
    * Defaults to false if not provided.
    * @default false
@@ -1833,6 +2189,13 @@ export interface CommercialRoleUpdateRequest {
    * @maxLength 1000
    */
   description?: string | null;
+  /**
+   * Updated external system identifier (optional, can be set to null to
+   * clear). Replaces any previously stored externalId. Must be unique
+   * across roles when set; a duplicate returns 409.
+   * @maxLength 255
+   */
+  externalId?: string | null;
   /** Updated self-allocation setting */
   selfAllocation?: boolean;
 }
@@ -1854,6 +2217,13 @@ export interface CommercialRolePatchRequest {
    * @maxLength 1000
    */
   description?: string | null;
+  /**
+   * New external system identifier. Omit to keep the current value,
+   * send a string to update, or send `null` to clear. Must be unique
+   * across roles when set; a duplicate returns 409.
+   * @maxLength 255
+   */
+  externalId?: string | null;
   /** New self-allocation setting. Omit to keep the current value. */
   selfAllocation?: boolean;
 }
@@ -1936,7 +2306,7 @@ export interface EmployeeWithRatesConnection {
   buyRate?: number;
   /** @format float */
   sellRate?: number;
-  /** Internal staffing note about this candidate. Only returned when the requesting user has the `opening:full_read` scope on the opening, or when the candidate is reading their own row (`employeeId == userId`); otherwise omitted. */
+  /** Internal staffing note about this candidate. Only returned when you have read access to the opening, or when the candidate is reading their own row (`employeeId == userId`); otherwise omitted. */
   note?: string;
 }
 
@@ -2087,25 +2457,6 @@ export interface FullTimecardsResponse {
   createdAt: string;
 }
 
-/** A comparison expression using a filter operator */
-export type BackendComparisonExp = Record<
-  string,
-  string | number | boolean | (string | number)[]
->;
-
-/**
- * A boolean expression for filtering
- * @example {"name":{"contains":"John"},"age":{"greater_than":25},"_and":[{"department":{"equals":"Engineering"}},{"skills":{"contains":"Go"}}],"_or":[{"title":{"equals":"Senior Developer"}},{"level":{"greater_than_equal":5}}]}
- */
-// Generated by patch-generated-api.js
-export interface BackendBoolExp {
-  [key: string]:
-    | BackendComparisonExp
-    | BackendBoolExp
-    | BackendBoolExp[];
-}
-// End of patch-generated-api.js
-
 export interface TimeEntryResponse {
   /**
    * Time entry id
@@ -2162,6 +2513,8 @@ export interface TimeEntryResponse {
   taskId?: string;
   /** Project task external id */
   taskExternalId?: string;
+  /** External product identifier linking this task to a billing product */
+  taskProductExternalId?: string;
   /** Task row number to identify the task if there are multiple entries for same task in the same day (used for sorting) */
   taskRowNumber?: number;
   /**
@@ -2169,6 +2522,10 @@ export interface TimeEntryResponse {
    * @format uuid
    */
   openingId?: string;
+  /** Opening external id */
+  openingExternalId?: string;
+  /** External product id of the time entry's opening */
+  openingProductExternalId?: string;
   /**
    * Reference to the timecard this entry belongs to
    * @format uuid
@@ -2179,6 +2536,16 @@ export interface TimeEntryResponse {
    * @format uuid
    */
   timeCardRowId?: string;
+  /**
+   * Timestamp when the time entry was created
+   * @format date-time
+   */
+  createdAt?: string;
+  /**
+   * Timestamp when the time entry was last updated
+   * @format date-time
+   */
+  updatedAt?: string;
 }
 
 export interface TimeEntryPatchResponse {
@@ -2483,6 +2850,20 @@ export interface CompanyUpdateRequestV2 {
     | null;
 }
 
+/**
+ * Returned when an `externalId` matches more than one company. Pick
+ * one from `matches` and retry against `/v3/company/{company_id}`.
+ */
+export interface AmbiguousExternalIdResponse {
+  /** Human-readable error message. */
+  error: string;
+  /** IDs of the companies that share the supplied external ID. */
+  matches: {
+    /** @format uuid */
+    id: string;
+  }[];
+}
+
 /** Lean reference to the parent company. Present whenever parentId is set; absent when the company has no parent. */
 export interface CompanyParentReference {
   /** @format uuid */
@@ -2490,7 +2871,7 @@ export interface CompanyParentReference {
   name: string;
 }
 
-/** Manager summary inlined on CompanyResponse. The authoritative manager record (with positionId, createdAt, etc.) is available via /v3/companies/{id}/managers. */
+/** Manager summary inlined on CompanyResponse. The authoritative manager record (with createdAt, etc.) is available via /v3/company/{company_id}/manager. */
 export interface EmbeddedManager {
   /**
    * Manager record ID
@@ -2508,7 +2889,12 @@ export interface EmbeddedManager {
    * Avatar file ID of the manager employee, if set
    * @format uuid
    */
-  employeeAvatarFileId?: string;
+  employeeAvatarFileId?: string | null;
+  /**
+   * ID of the managerial position this manager holds for the company, if any. Used to render manager-by-position columns.
+   * @format uuid
+   */
+  positionId?: string | null;
 }
 
 export interface CompanyResponse {
@@ -2804,7 +3190,7 @@ export interface CompanyManagerResponse {
    * Avatar file ID of the manager employee, if set. Visible to anyone who can view the company.
    * @format uuid
    */
-  employeeAvatarFileId?: string;
+  employeeAvatarFileId?: string | null;
   /**
    * ID of the organization unit
    * @format uuid
@@ -2863,21 +3249,7 @@ export interface AddedOfferingsResponse {
 
 export interface CompanyEmployeeListResponse {
   data: CompanyEmployee[];
-  pagination: CompanyEmployeePagination;
-}
-
-export interface CompanyEmployeePagination {
-  limit: number;
-  offset: number;
-  total: number;
-  sortBy:
-    | "name"
-    | "title"
-    | "seniority"
-    | "team"
-    | "office"
-    | "businessCountry";
-  orderBy: "asc" | "desc";
+  pagination: PaginationInfo;
 }
 
 export interface CompanyEmployee {
@@ -2909,6 +3281,89 @@ export interface CompanyEmployeeBusinessCountry {
   id: string;
   /** Country name */
   name: string;
+}
+
+/** A country record */
+export interface CountryV2 {
+  /** Country code identifier (e.g. "FI") */
+  id: string;
+  /** Display name (e.g. "Finland") */
+  name: string;
+  /** Standard working minutes per day */
+  workingMinutes: number;
+  /** Whether this is the tenant default country */
+  isDefault: boolean;
+  /** Whether public holidays are disabled for this country */
+  noPublicHolidays: boolean;
+  /**
+   * When the country was created
+   * @format date-time
+   */
+  createdAt: string;
+  /**
+   * When the country was last modified
+   * @format date-time
+   */
+  updatedAt: string;
+}
+
+/** A paginated list of countries */
+export interface CountryListResponseV2 {
+  data: CountryV2[];
+  pagination: PaginationInfo;
+}
+
+/** Request body for creating a country */
+export interface CountryCreateRequestV2 {
+  /**
+   * Country code identifier (e.g. "FI")
+   * @minLength 1
+   * @maxLength 255
+   */
+  id: string;
+  /**
+   * Display name
+   * @minLength 1
+   * @maxLength 255
+   */
+  name: string;
+  /** Standard working minutes per day */
+  workingMinutes: number;
+  /**
+   * Whether this is the tenant default country
+   * @default false
+   */
+  isDefault?: boolean;
+  /**
+   * Whether public holidays are disabled for this country
+   * @default false
+   */
+  noPublicHolidays?: boolean;
+}
+
+/**
+ * Request body for updating a country. Only provided fields are updated;
+ * omitted fields keep their existing value. No field can be cleared to
+ * null through this API.
+ */
+export interface CountryUpdateRequestV2 {
+  /**
+   * Display name
+   * @minLength 1
+   * @maxLength 255
+   */
+  name?: string;
+  /** Standard working minutes per day */
+  workingMinutes?: number;
+  /** Whether this is the tenant default country */
+  isDefault?: boolean;
+  /** Whether public holidays are disabled for this country */
+  noPublicHolidays?: boolean;
+}
+
+export interface CountryErrorResponseV2 {
+  /** Human-readable error message */
+  message: string;
 }
 
 /** @example {"currency":"USD","baseCurrency":"EUR","date":"2024-06-01","rate":1.18,"source":"API"} */
@@ -3039,12 +3494,25 @@ export interface CvSummary {
   createdAt: string;
   /** @format date-time */
   updatedAt: string;
+  /**
+   * True iff the employee's profile has changes that have not yet
+   * been acknowledged on this CV. See
+   * `GET .../cvs/{cv_id}/profile_changes` for the per-field
+   * details. Computed by diffing the current profile against the
+   * per-CV snapshot stored when the CV was last synced.
+   *
+   * Omitted (not `false`) when the flag could not be computed — e.g.
+   * a transient error reading the profile snapshots. Treat an absent
+   * value as unknown and, if a definitive answer is needed, fall
+   * back to the per-CV `profile_changes` endpoint.
+   */
+  hasOpenProfileChanges?: boolean;
 }
 
 export type Cv = CvSummary & {
   /**
    * Structured CV content. The shape mirrors the CV editor in the
-   * Agileday frontend.
+   * Agileday application.
    *
    * ## Constraints
    *
@@ -3114,7 +3582,7 @@ export interface CreateCvRequest {
   templateId?: string;
   /**
    * Structured CV content. The shape mirrors the CV editor in the
-   * Agileday frontend.
+   * Agileday application.
    *
    * ## Constraints
    *
@@ -3152,6 +3620,29 @@ export interface CreateCvRequest {
   data: CvData;
 }
 
+export interface CreateCvFromProfileDataRequest {
+  /** Display name of the CV (max 256 chars). */
+  name: string;
+  /** Optional free-text description (max 256 chars). */
+  description?: string | null;
+  /** Lifecycle status of the CV. PRIMARY is the employee's main CV for the given language. */
+  status?: CvStatus;
+  /** BCP-47 language code such as `"en"`, `"fi"`, `"sv"`. Defaults to `"en"`. */
+  language?: string;
+  /** Whether the CV is active. Defaults to `false`. */
+  active?: boolean;
+  /**
+   * ID of the CV template used for PDF rendering.
+   * @format uuid
+   */
+  templateId?: string | null;
+  /**
+   * Editor/profile content in the caller's storage shape. Stored as-is
+   * without validation against the strict CV-data schema.
+   */
+  data?: any;
+}
+
 /**
  * Partial update. Tri-state semantics:
  *
@@ -3175,7 +3666,7 @@ export interface UpdateCvRequest {
   templateId?: string | null;
   /**
    * Structured CV content. The shape mirrors the CV editor in the
-   * Agileday frontend.
+   * Agileday application.
    *
    * ## Constraints
    *
@@ -3215,7 +3706,7 @@ export interface UpdateCvRequest {
 
 /**
  * Structured CV content. The shape mirrors the CV editor in the
- * Agileday frontend.
+ * Agileday application.
  *
  * ## Constraints
  *
@@ -3253,6 +3744,17 @@ export interface UpdateCvRequest {
 export interface CvData {
   /** Person's full name. Required. Max 256 chars. */
   name: string;
+  /**
+   * First name. Used by the profile-updater draft alongside
+   * `name` so the wizard can keep first/last separate; the CV
+   * renderer prefers `name` over this. Max 256 chars.
+   */
+  firstName?: string;
+  /**
+   * Last name. Used by the profile-updater draft alongside
+   * `name`. Max 256 chars.
+   */
+  lastName?: string;
   /** Optional contact email. Max 256 chars. */
   email?: string;
   /** Job title, e.g. "Senior Software Engineer". Max 256 chars. */
@@ -3266,6 +3768,89 @@ export interface CvData {
   summary?: string;
   /** Phone number string. Max 256 chars. */
   phoneNumber?: string;
+  /**
+   * Office / location label. Used by the profile-updater draft;
+   * ignored by the CV renderer. Max 256 chars.
+   */
+  office?: string;
+  /**
+   * Slack handle (no leading `@`). Used by the profile-updater
+   * draft; ignored by the CV renderer. Max 256 chars.
+   */
+  slackUsername?: string;
+  /** GitHub handle. Used by the profile-updater draft. Max 256 chars. */
+  githubUsername?: string;
+  /** X (Twitter) handle. Used by the profile-updater draft. Max 256 chars. */
+  xUsername?: string;
+  /** LinkedIn handle. Used by the profile-updater draft. Max 256 chars. */
+  linkedinUsername?: string;
+  /**
+   * Stack Overflow handle. Used by the profile-updater draft.
+   * Max 256 chars.
+   */
+  stackOverflowUsername?: string;
+  /**
+   * Profile-updater-only: the person's commercial role tags
+   * (e.g. "Frontend Developer"). Stored as `{id, name}` pairs
+   * so the wizard can round-trip the user's selection. The CV
+   * renderer ignores this list.
+   */
+  commercialRoles?: {
+    /** Stable id, max 256 chars. */
+    id: string;
+    /** Display name, max 256 chars. */
+    name: string;
+  }[];
+  /**
+   * Profile-updater-only: state of the wizard's "Start" step
+   * (entry mode + optional AI guidelines + uploaded CV filename).
+   * Ignored by the CV renderer; preserved across reloads so the
+   * wizard can resume where the user left off.
+   */
+  wizardStart?: {
+    /** Entry mode the user picked. */
+    mode?: "review" | "scratch";
+    /**
+     * Optional free-text instructions to send to the AI parser
+     * when the user picks `scratch`. Max 10 000 chars.
+     */
+    aiGuidelines?: string | null;
+    /** Name of the most recently uploaded CV file. Max 256 chars. */
+    cvFileName?: string | null;
+    /**
+     * True once the seed-from-profile pass has written the
+     * user's existing employee record into the draft. The
+     * wizard reads this flag to skip re-seeding on subsequent
+     * Start submits, so manual edits to fields the seed
+     * didn't initially touch (e.g. linkedinUsername) don't
+     * get clobbered.
+     */
+    seededFromProfile?: boolean;
+  };
+  /**
+   * Profile-updater-only: stable order of the wizard's flat
+   * skills list, by id. The wizard partitions skills into the
+   * CV-style `skills` / `languages` / `coreSkills` arrays for
+   * consumer compatibility, but recombining those buckets at
+   * read time would reorder rows — which breaks react-hook-form's
+   * `keepDirtyValues` (it merges dirty fields by index, so reorder
+   * mid-edit reassigns proficiency/willingness to the wrong row).
+   * This array preserves the user-visible order so rehydrate
+   * matches what the user just edited. The CV renderer ignores it.
+   */
+  wizardSkillsOrder?: string[];
+  /**
+   * Profile-updater-only: AI-suggested skill names that haven't
+   * been mapped to a `skills[]` entry yet. The wizard prompts the
+   * user to map each to an existing skill; the entry is removed
+   * from this list once mapped. The CV renderer ignores it.
+   */
+  unmappedSuggestions?: {
+    /** Stable id, max 256 chars. */
+    id: string;
+    /** Display name, max 256 chars. */
+    name: string;
+  }[];
   /**
    * Either an absolute URL or a fileapi path (e.g.
    * `/api/v1/file/<uuid>`). Fileapi references are inlined as a
@@ -3351,6 +3936,31 @@ export interface CvRating {
    * @min 0
    */
   experienceMonths?: number;
+  /**
+   * Profile-updater-only: how much the person *wants* to use this
+   * skill, on the same 0..5 scale as `rating`. The CV renderer
+   * ignores this; the wizard uses it to surface
+   * development-oriented skills. Half-ratings allowed.
+   * @format double
+   * @min 0
+   * @max 5
+   */
+  willingness?: number;
+  /**
+   * Profile-updater-only: marks an entry the user wants pulled
+   * into the rendered CV's `coreSkills` section. On apply, items
+   * with `isCoreSkill=true` are split from `skills` into
+   * `coreSkills`. The CV renderer ignores this flag at render
+   * time (the array layout is what it reads).
+   */
+  isCoreSkill?: boolean;
+  /**
+   * Profile-updater-only: marks an entry the AI parser surfaced
+   * as a suggestion the user hasn't reviewed. Hidden from the
+   * rendered CV until the user accepts it (mirrored to
+   * `visible`).
+   */
+  suggested?: boolean;
   /** A time-bounded work-history entry. */
   experience?: CvExperience;
 }
@@ -3434,7 +4044,10 @@ export interface CvProject {
 
 /**
  * A dated event entry shared by `education`, `trainings`, and
- * `certificates`.
+ * `certificates`. The wizard surfaces `from`/`to` as
+ * "issued"/"expires" for certificates; the underlying field names
+ * are kept generic so the CV renderer treats all three arrays the
+ * same way.
  */
 export interface CvEvent {
   /** Unique within its enclosing array. Max 256 chars. */
@@ -3490,6 +4103,55 @@ export interface CVTemplateResourceUploadResponse {
 
 export interface CVTemplateResourceErrorResponse {
   message: string;
+}
+
+export interface CvTemplate {
+  /** @format uuid */
+  id: string;
+  name: string;
+  template?: string;
+  header?: string | null;
+  footer?: string | null;
+  orientation?: string;
+  language: string;
+  status: string;
+  type: string;
+  engine?: string;
+  /** @format date-time */
+  createdAt: string;
+  /** @format date-time */
+  updatedAt: string;
+  /** @format date-time */
+  archivedAt?: string | null;
+}
+
+export interface CvTemplateUsage {
+  /** Whether any CV currently references this template. */
+  inUse: boolean;
+}
+
+export interface CreateCvTemplateRequest {
+  name: string;
+  template?: string;
+  header?: string;
+  footer?: string;
+  orientation?: string;
+  language?: string;
+  status?: string;
+  type?: string;
+  engine?: string;
+}
+
+export interface UpdateCvTemplateRequest {
+  name?: string;
+  template?: string;
+  header?: string;
+  footer?: string;
+  orientation?: string;
+  language?: string;
+  status?: string;
+  type?: string;
+  engine?: string;
 }
 
 /**
@@ -3956,7 +4618,7 @@ export interface EmployeeDeviationsOpeningInterval {
  * Both contracted openings (contracted=true, planned hours derived from the
  * employee's allocation) and candidate-only openings (contracted=false, planned
  * hours = 0) surface here. Candidate openings carry no meaningful deviation —
- * they exist so the FE can render the opening in the employee's row, and their
+ * they are included so the opening can be shown in the employee's row, and their
  * `deviations` field is omitted entirely (no per-interval cells).
  */
 export interface EmployeeDeviationsOpening {
@@ -4031,16 +4693,22 @@ export interface EmployeeDeviationsOpeningLabel {
   labelType?: string;
 }
 
-export interface EmployeeCreateRequest {
+/** Schema for updating an employee. All fields are optional. */
+export interface EmployeeUpdateRequest {
   /** @format uuid */
   externalId?: string;
-  firstName: string;
+  firstName?: string;
   lastName?: string;
   description?: string;
   externalDescription?: string;
   title?: string;
   salutation?: string;
-  email: string;
+  /**
+   * Email address. The server trims whitespace and lowercases the
+   * value before storing it, so case-only variants of the same
+   * address resolve to the same record.
+   */
+  email?: string;
   phone?: string;
   /** Avatar URL (deprecated, use /api/v1/avatar/:employee_id instead) */
   avatar?: string;
@@ -4065,7 +4733,7 @@ export interface EmployeeCreateRequest {
   loginType?: "password" | "SSO";
   /** Used primarily in SCIM integrations */
   userName?: string;
-  /** Whether the employee uses flex hours */
+  /** Whether flex balance tracking is enabled for the employee. When false, the employee is excluded from flex hour calculations and their flex balance is reported as zero. */
   useFlexHours?: boolean;
   /** Permission for using employee information in marketing materials */
   marketingConsent?: boolean | null;
@@ -4100,8 +4768,80 @@ export interface EmployeeCreateRequest {
   )[];
 }
 
-/** Schema for updating an employee. Unlike EmployeeCreateRequest, no fields are required for updates. */
-export type EmployeeUpdateRequest = EmployeeCreateRequest;
+/** Schema for creating an employee. `firstName` and `email` are required. */
+export interface EmployeeCreateRequest {
+  /** @format uuid */
+  externalId?: string;
+  firstName: string;
+  lastName?: string;
+  description?: string;
+  externalDescription?: string;
+  title?: string;
+  salutation?: string;
+  /**
+   * Email address. The server trims whitespace and lowercases the
+   * value before storing it, so case-only variants of the same
+   * address resolve to the same record.
+   */
+  email: string;
+  phone?: string;
+  /** Avatar URL (deprecated, use /api/v1/avatar/:employee_id instead) */
+  avatar?: string;
+  avatarFileId?: string;
+  office?: string;
+  nationality?: string;
+  rotation?: string;
+  rotationDescription?: string;
+  dream?: string;
+  githubHandle?: string;
+  slackHandle?: string;
+  linkedinHandle?: string;
+  twitterHandle?: string;
+  stackOverflowHandle?: string;
+  startDate?: string;
+  endDate?: string;
+  birthDate?: string;
+  /** @format date */
+  careerStartDate?: string;
+  disabled?: boolean;
+  segment?: string;
+  loginType?: "password" | "SSO";
+  /** Used primarily in SCIM integrations */
+  userName?: string;
+  /** Whether flex balance tracking is enabled for the employee. When false, the employee is excluded from flex hour calculations and their flex balance is reported as zero. */
+  useFlexHours?: boolean;
+  /** Permission for using employee information in marketing materials */
+  marketingConsent?: boolean | null;
+  /** @example [{"relationship":"region","id":"123e4567-e89b-12d3-a456-426614174000","idField":"id","overwrite":true,"ignoreMissing":true},{"relationship":"skill","ids":["123e4567-e89b-12d3-a456-426614174000","456e4567-e89b-12d3-a456-426614174001"],"idField":"id","overwrite":true,"ignoreMissing":true}] */
+  relationships?: (RelationshipCreateData & {
+    /** The type of relationship to create */
+    relationship?:
+      | "seniority"
+      | "businessUnit"
+      | "company"
+      | "primaryTeam"
+      | "supervisor"
+      | "address"
+      | "role"
+      | "team"
+      | "skill"
+      | "certificate"
+      | "label"
+      | "region";
+  })[];
+  /** Staffing notes for the employee. Requires sales_admin or higher permissions. Send empty string to clear. */
+  staffingNotes?: string | null;
+  AccessRoles?: (
+    | "administrator"
+    | "hr_admin"
+    | "staffing_admin"
+    | "project_admin"
+    | "sales_admin"
+    | "employee"
+    | "subcontractor"
+    | "recruit"
+  )[];
+}
 
 export interface EmployeeCost {
   /** @format uuid */
@@ -4169,7 +4909,7 @@ export interface EmployeeResponse {
   disabled?: boolean;
   segment?: string;
   loginType?: string;
-  /** Whether the employee uses flex hours */
+  /** Whether flex balance tracking is enabled for the employee. When false, the employee is excluded from flex hour calculations and their flex balance is reported as zero. */
   useFlexHours?: boolean;
   /** Permission for using employee information in marketing materials */
   marketingConsent?: boolean | null;
@@ -4244,6 +4984,32 @@ export interface EmployeeResponse {
   }[];
 }
 
+/** A permission-role assignment for an employee, optionally scoped to an organization unit. */
+export interface EmployeeAccessRoleV2 {
+  /**
+   * Unique identifier of the access-role assignment.
+   * @format uuid
+   */
+  id: string;
+  /** Role name (e.g. `administrator`, `staffing_admin`). */
+  role: string;
+  /** The organization unit an access-role assignment is scoped to. */
+  organizationUnit?: EmployeeAccessRoleOrgUnitV2 | null;
+}
+
+/** The organization unit an access-role assignment is scoped to. */
+export interface EmployeeAccessRoleOrgUnitV2 {
+  /**
+   * Unique identifier of the organization unit.
+   * @format uuid
+   */
+  id: string;
+  /** Display name of the organization unit. */
+  name: string;
+  /** Organization unit type (e.g. `TEAM`, `BUSINESS_UNIT`, `COMPANY`). */
+  type: string;
+}
+
 export interface MarketingConsentRequest {
   /** Whether the employee consents to marketing communications */
   marketingConsent: boolean;
@@ -4301,6 +5067,11 @@ export interface EmployeeResponseV2 {
   careerStartDate?: string | null;
   disabled: boolean;
   segment: "EMPLOYEE" | "SUBCONTRACTOR" | "RECRUIT";
+  /**
+   * Whether flex balance tracking is enabled for the employee. When
+   * false, the employee is excluded from flex hour calculations and
+   * their flex balance is reported as zero.
+   */
   useFlexHours: boolean;
   /** Permission for using employee information in marketing materials. */
   marketingConsent?: boolean | null;
@@ -4327,6 +5098,287 @@ export interface EmployeeResponseV2 {
    * falls back to the organization default when no explicit assignment exists.
    */
   businessCountry: EmployeeBusinessCountrySummaryV2;
+  /** Resolved seniority for the employee (id + name). Null when the employee has no seniority assigned. */
+  seniority?: EmployeeSeniorityV2 | null;
+  /** Commercial roles assigned to the employee, resolved to id + name. */
+  roles?: EmployeeRoleSummaryV2[];
+  /**
+   * Permission-role assignments for this employee. Only returned to
+   * callers with read access to employee details; otherwise an empty array.
+   */
+  accessRoles: EmployeeAccessRoleV2[];
+  /**
+   * Partner-company visibility stamp for Agileday Connect. Defaults to
+   * HIDDEN until an admin explicitly shares the employee.
+   */
+  partnerVisibility?: EmployeePartnerVisibility;
+  /**
+   * Partner companies this employee is explicitly shared with. Populated
+   * only when partnerVisibility is SELECTED_PARTNER; empty otherwise.
+   */
+  visibleForCompanies?: CompanyCommon[];
+}
+
+export interface EmployeeSeniorityV2 {
+  /** @format uuid */
+  id: string;
+  name: string;
+}
+
+export interface EmployeeRoleSummaryV2 {
+  /**
+   * Role ID.
+   * @format uuid
+   */
+  id: string;
+  /** Role name. */
+  name: string;
+  /**
+   * The role's externalId, when set. Null if no external mapping is
+   * configured for the role.
+   */
+  externalId?: string | null;
+}
+
+/**
+ * All fields are optional. Only fields explicitly present in the request
+ * body are updated. `roleIds`, when present, replaces the entire
+ * EmployeeRole set for the employee (insert missing, delete removed).
+ * `visibleForCompanyIds`, when present, replaces the entire
+ * EmployeeVisibleCompany set the same way; it is only meaningful when
+ * `partnerVisibility` is SELECTED_PARTNER.
+ */
+export interface EmployeeUpdateRequestV2 {
+  firstName?: string;
+  lastName?: string | null;
+  title?: string | null;
+  description?: string | null;
+  /**
+   * The employee's CV biography (the public-facing bio shown on
+   * generated CVs). Distinct from `description`, which is the
+   * internal "about" text.
+   */
+  externalDescription?: string | null;
+  phone?: string | null;
+  office?: string | null;
+  nationality?: string | null;
+  dream?: string | null;
+  slackHandle?: string | null;
+  githubHandle?: string | null;
+  linkedinHandle?: string | null;
+  twitterHandle?: string | null;
+  stackOverflowHandle?: string | null;
+  /** @format date */
+  careerStartDate?: string | null;
+  /**
+   * Whether flex balance tracking is enabled for the employee. When
+   * false, the employee is excluded from flex hour calculations and
+   * their flex balance is reported as zero. Omit to leave unchanged.
+   */
+  useFlexHours?: boolean;
+  /** @format uuid */
+  seniorityId?: string | null;
+  /**
+   * Full set of commercial role IDs the employee should have. When
+   * present, this replaces the existing set (insert missing, delete
+   * removed). Omit to leave roles untouched.
+   */
+  roleIds?: string[];
+  /**
+   * Partner-company visibility stamp. Omit to leave unchanged.
+   * Requires tenant-wide permission to update employees.
+   * Setting this to HIDDEN or ALL also clears any previously selected
+   * partner companies, so stale junction rows can't silently revive
+   * sharing on a later flip back to SELECTED_PARTNER. Send
+   * `visibleForCompanyIds` explicitly to preserve a company set across
+   * such a transition.
+   */
+  partnerVisibility?: EmployeePartnerVisibility;
+  /**
+   * Full set of partner company IDs (OrganizationUnits where
+   * CompanyDetails.type='PARTNER') this employee should be visible to.
+   * Only allowed (and only meaningful) together with
+   * partnerVisibility=SELECTED_PARTNER. Capped at 100 ids per request
+   * to bound the validation lookup; tenants with more partner
+   * companies than that should split the stamping or use partnerVisibility=ALL.
+   * Omit to leave unchanged.
+   * @maxItems 100
+   */
+  visibleForCompanyIds?: string[];
+  /** @format uuid */
+  avatarFileId?: string | null;
+}
+
+export interface EmployeeSkillV2 {
+  /**
+   * EmployeeSkill row ID.
+   * @format uuid
+   */
+  id: string;
+  /** @format uuid */
+  skillId: string;
+  /** Resolved Skill name (read-only). */
+  skillName: string;
+  /** Resolved Skill category (read-only). */
+  skillCategory?: string | null;
+  /**
+   * @min 0
+   * @max 5
+   */
+  proficiency?: number | null;
+  /**
+   * Maps to the underlying `EmployeeSkill.motivation` column. Exposed as
+   * `willingness` at the API edge to match the wizard's terminology.
+   * @min 0
+   * @max 5
+   */
+  willingness?: number | null;
+  isCoreSkill: boolean;
+  visibleInCv: boolean;
+}
+
+export interface EmployeeSkillsBulkUpsertRequestV2 {
+  /**
+   * One entry per skill the caller wants to touch. Entries without
+   * `delete: true` are inserted-or-updated. Entries with `delete: true`
+   * are removed. Skills not mentioned are left untouched.
+   */
+  items: EmployeeSkillsBulkUpsertItemV2[];
+}
+
+export interface EmployeeSkillsBulkUpsertItemV2 {
+  /** @format uuid */
+  skillId: string;
+  /** When true, the skill row is removed and all other fields are ignored. */
+  delete?: boolean;
+  /**
+   * @min 0
+   * @max 5
+   */
+  proficiency?: number | null;
+  /**
+   * @min 0
+   * @max 5
+   */
+  willingness?: number | null;
+  isCoreSkill?: boolean;
+  visibleInCv?: boolean;
+}
+
+export interface EmployeeCertificateV2 {
+  /**
+   * EmployeeCertificate row ID.
+   * @format uuid
+   */
+  id: string;
+  /** @format uuid */
+  employeeId: string;
+  /**
+   * Linked Certificate catalog row, when one has been assigned.
+   * @format uuid
+   */
+  certificateId?: string | null;
+  /** Resolved Certificate.name from the linked catalog row (read-only). */
+  name?: string | null;
+  company?: string | null;
+  location?: string | null;
+  description?: string | null;
+  /** @format date */
+  issued?: string | null;
+  /** @format date */
+  expires?: string | null;
+  /** @format date-time */
+  createdAt: string;
+  /** @format date-time */
+  updatedAt: string;
+}
+
+/**
+ * Provide either `certificateId` (existing Certificate catalog
+ * row) or `name` (free-form). When `name` is supplied without a
+ * matching `certificateId`, a Certificate catalog row with that
+ * name is found or created and linked. At least
+ * one of the two must be present.
+ */
+export interface EmployeeCertificateCreateRequestV2 {
+  /** @format uuid */
+  certificateId?: string | null;
+  /**
+   * Free-form certificate name. If no Certificate catalog row
+   * exists with this name, one is created on the fly and
+   * linked. Ignored when `certificateId` is also supplied.
+   */
+  name?: string | null;
+  company?: string | null;
+  location?: string | null;
+  description?: string | null;
+  /** @format date */
+  issued?: string | null;
+  /** @format date */
+  expires?: string | null;
+}
+
+/** All fields are optional. Only fields explicitly present in the body are updated. */
+export interface EmployeeCertificateUpdateRequestV2 {
+  /** @format uuid */
+  certificateId?: string | null;
+  /**
+   * Free-form certificate name. Resolves the linked Certificate
+   * via find-or-create — same semantics as the create endpoint.
+   * Use to retarget the link or rename. Ignored when
+   * `certificateId` is supplied alongside.
+   */
+  name?: string | null;
+  company?: string | null;
+  location?: string | null;
+  description?: string | null;
+  /** @format date */
+  issued?: string | null;
+  /** @format date */
+  expires?: string | null;
+}
+
+/**
+ * The current draft, or an empty placeholder when no draft has
+ * been saved yet. `exists` is the canonical "is there a draft"
+ * signal — when false, `id`, `createdAt`, and `updatedAt` are
+ * omitted and `content` is an empty object.
+ */
+export interface EmployeeProfileDraftResponseV2 {
+  /**
+   * True when a persisted draft exists for this employee. False
+   * for the empty-placeholder case (no draft has been written
+   * yet); clients should treat this as a normal initial state,
+   * not an error.
+   */
+  exists: boolean;
+  /**
+   * Draft row id. Omitted when `exists` is false.
+   * @format uuid
+   */
+  id?: string;
+  /** @format uuid */
+  employeeId: string;
+  /**
+   * CvData-shaped payload — validated against the CV schema on save.
+   * Empty `{}` when no draft has been saved yet.
+   */
+  content: Record<string, any>;
+  /**
+   * Omitted when `exists` is false.
+   * @format date-time
+   */
+  createdAt?: string;
+  /**
+   * Omitted when `exists` is false.
+   * @format date-time
+   */
+  updatedAt?: string;
+}
+
+export interface EmployeeProfileDraftUpsertRequestV2 {
+  /** CvData-shaped payload — validated against the CV schema on save. */
+  content: Record<string, any>;
 }
 
 /**
@@ -4483,21 +5535,21 @@ export interface StaffingHistoryRowV2 {
   endDate?: string | null;
   /** OPEN — opening is still open. LOST — the parent project/opportunity was lost. FILLED — someone other than this employee was contracted. */
   status: "OPEN" | "LOST" | "FILLED";
-  /** Tenant-configured candidate kanban stage. Omitted from the response when the caller is the employee themselves; populated when the caller has opening:full_read. */
+  /** Tenant-configured candidate kanban stage. Omitted from the response when the caller is the employee themselves; populated when you have read access to the opening. */
   candidateStage?: string | null;
   /** Internal freetext note recorded on the candidacy. */
   candidateNote?: string | null;
   /**
-   * Buy rate set on the candidacy. Returned only when the caller has opening:full_read; null on self-view.
+   * Buy rate set on the candidacy. Returned only when you have read access to the opening; null on self-view.
    * @format double
    */
   buyRate?: number | null;
   /**
-   * Sell rate set on the candidacy. Returned only when the caller has opening:full_read; null on self-view.
+   * Sell rate set on the candidacy. Returned only when you have read access to the opening; null on self-view.
    * @format double
    */
   sellRate?: number | null;
-  /** Currency code for buyRate and sellRate. Returned only when the caller has opening:full_read; null on self-view. */
+  /** Currency code for buyRate and sellRate. Returned only when you have read access to the opening; null on self-view. */
   currencyCode?: string | null;
   /**
    * Won/lost reason recorded on the parent project/opportunity. Typically populated when status is LOST.
@@ -4604,7 +5656,11 @@ export interface ExperienceRowV2 {
   result?: string | null;
   /** PROJECT only — the role or position held during the project. */
   role?: string | null;
-  /** PROJECT only — the skills used or developed during the project. */
+  /**
+   * PROJECT only — free-form, comma-delimited list of skills the user
+   * chose to highlight for this project. Pure user input, not a
+   * reference to the company Skill catalog.
+   */
   skills?: string | null;
 }
 
@@ -4640,7 +5696,12 @@ export interface ExperienceCreateRequestV2 {
   result?: string | null;
   /** PROJECT only — ignored for non-PROJECT types. */
   role?: string | null;
-  /** PROJECT only — ignored for non-PROJECT types. */
+  /**
+   * PROJECT only — free-form, comma-delimited list of skills the user
+   * chose to highlight for this project. Pure user input, not a
+   * reference to the company Skill catalog. Ignored for non-PROJECT
+   * types.
+   */
   skills?: string | null;
 }
 
@@ -4675,7 +5736,11 @@ export interface ExperienceUpdateRequestV2 {
   result?: string | null;
   /** PROJECT only — ignored for non-PROJECT types. */
   role?: string | null;
-  /** PROJECT only — ignored for non-PROJECT types. */
+  /**
+   * PROJECT only — free-form, comma-delimited list of skills the user
+   * chose to highlight for this project. Ignored for non-PROJECT
+   * types.
+   */
   skills?: string | null;
 }
 
@@ -4687,6 +5752,14 @@ export interface OnboardingResponsibleEmployee {
 }
 
 export interface EmploymentDetails {
+  /**
+   * The employee these employment details belong to. Always populated by
+   * the cross-employee list endpoint (GET /v1/employment_details);
+   * omitted by the per-employee endpoint where the employee is already in
+   * the path.
+   * @format uuid
+   */
+  employeeId?: string | null;
   employeeNumber?: string | null;
   position?: string | null;
   /** @format date */
@@ -4705,6 +5778,17 @@ export interface EmploymentDetails {
   /** Work allocation hours per day */
   workAllocationHoursPerDay?: number | null;
   costCenter?: string | null;
+  /**
+   * Reference to the tenant-defined job grade. Optional — when null,
+   * the employee is uncategorised in the by-grade pay-transparency
+   * report and only appears in the by-position breakdown.
+   * @format uuid
+   */
+  jobGradeId?: string | null;
+  /** Denormalised display name of the referenced job grade. */
+  jobGradeName?: string | null;
+  /** Denormalised numeric level of the referenced job grade. */
+  jobGradeLevel?: number | null;
   /** Map of custom field ID to field data and value */
   customFields: Record<string, HrCustomField>;
 }
@@ -4729,6 +5813,11 @@ export interface EmploymentDetailsUpdateRequest {
   /** Work allocation hours per day */
   workAllocationHoursPerDay?: number | null;
   costCenter?: string | null;
+  /**
+   * Reference to the tenant-defined job grade.
+   * @format uuid
+   */
+  jobGradeId?: string | null;
   /** Map of custom field ID to field data and value */
   customFields: Record<string, HrCustomField>;
 }
@@ -4753,6 +5842,17 @@ export interface Employment {
   startDate: string;
   /** @format date */
   endDate: string;
+  /**
+   * Reference to the tenant-defined job grade in effect during this
+   * history row. Used by the temporal salary↔employment join in
+   * historical pay-transparency reports.
+   * @format uuid
+   */
+  jobGradeId?: string | null;
+  /** Denormalised display name of the referenced job grade. */
+  jobGradeName?: string | null;
+  /** Denormalised numeric level of the referenced job grade. */
+  jobGradeLevel?: number | null;
   /** @format date-time */
   updatedAt?: string;
   authorName?: string;
@@ -4775,8 +5875,11 @@ export interface EmploymentCreateRequest {
   startDate: string;
   /** @format date */
   endDate: string;
-  /** @format uuid */
-  authorId: string;
+  /**
+   * Reference to the tenant-defined job grade.
+   * @format uuid
+   */
+  jobGradeId?: string | null;
 }
 
 export type EmploymentUpdateRequest = EmploymentCreateRequest;
@@ -5351,6 +6454,508 @@ export interface DeleteMany {
   deletedIds?: string[];
 }
 
+export interface ErrorResponse1 {
+  /** @example "Access denied: hr_reporting scope required" */
+  error?: string;
+}
+
+/**
+ * Real-time HR key performance indicators.
+ *
+ * **Nullable rate fields**: headcountChange, turnoverRate,
+ * avgTenureMonths, joiningChange, leavingChange, firstYearAttritionRate
+ * are null when the underlying sample size is too small to be
+ * meaningful (typically < 3 observations). The UI should render a
+ * placeholder (e.g. "—") rather than treat null as zero.
+ *
+ * **Absolute deltas** (headcountDelta, joiningDelta, leavingDelta) are
+ * always present and carry signal on small bases where percentages
+ * are noisy.
+ */
+export interface HrKpis {
+  /** Total number of active employees at period end */
+  headcount: number;
+  /** Headcount change in absolute employees vs previous equal-length period */
+  headcountDelta: number;
+  /**
+   * Headcount change percentage vs previous period; null when previous headcount is below the sample-size threshold
+   * @format float
+   */
+  headcountChange: number | null;
+  /**
+   * Employee turnover rate for the current period; null when the headcount at period start is below the sample-size threshold
+   * @format float
+   */
+  turnoverRate: number | null;
+  /**
+   * Average tenure in months for active employees; null when fewer than the sample-size threshold of employees have a recorded start date
+   * @format float
+   */
+  avgTenureMonths: number | null;
+  /**
+   * Fraction (0..1) of active employees that have a recorded start date; feeds the coverage indicator on the Avg. tenure card and the Tenure distribution chart
+   * @format float
+   */
+  tenureStartDateCoverage: number;
+  /**
+   * Active-employee count grouped into tenure buckets, measured at
+   * period end. Employees without a recorded start date are excluded;
+   * use `coverage` to flag data-quality gaps.
+   */
+  tenureDistribution: TenureDistribution;
+  /** Number of employees who joined in the current period */
+  joiningCount: number;
+  /** Joining change in absolute employees vs previous equal-length period */
+  joiningDelta: number;
+  /**
+   * Joining count change percentage vs previous period; null on small bases
+   * @format float
+   */
+  joiningChange: number | null;
+  /** Number of employees who left in the current period */
+  leavingCount: number;
+  /** Leaving change in absolute employees vs previous equal-length period */
+  leavingDelta: number;
+  /**
+   * Leaving count change percentage vs previous period; null on small bases
+   * @format float
+   */
+  leavingChange: number | null;
+  /**
+   * First-year attrition rate (industry-standard cohort method):
+   * of employees whose 1-year hire anniversary falls within the
+   * selected period, the fraction that departed before reaching
+   * their anniversary. Null when the cohort size is below the
+   * sample-size threshold.
+   * @format float
+   */
+  firstYearAttritionRate: number | null;
+  /** Number of employees whose 1-year hire anniversary falls in the selected period (denominator of firstYearAttritionRate) */
+  firstYearAttritionCohortSize: number;
+  /** Number of cohort employees who departed before their 1-year anniversary (numerator of firstYearAttritionRate) */
+  firstYearAttritionDepartures: number;
+}
+
+/**
+ * Active-employee count grouped into tenure buckets, measured at
+ * period end. Employees without a recorded start date are excluded;
+ * use `coverage` to flag data-quality gaps.
+ */
+export interface TenureDistribution {
+  /** Fixed-range tenure buckets, ordered shortest to longest */
+  buckets: TenureBucket[];
+  /**
+   * Fraction (0..1) of active employees with a recorded start date
+   * @format float
+   */
+  coverage: number;
+  /** Total active employees in scope (including any without start-date data) */
+  totalEmployees: number;
+}
+
+/** One tenure range. `maxMonths` is null for the open-ended top bucket. */
+export interface TenureBucket {
+  /** Short display label, e.g. "0–1y", "1–3y", "10y+" */
+  label: string;
+  /** Inclusive lower bound in months */
+  minMonths: number;
+  /** Exclusive upper bound in months; null for the open-ended top bucket */
+  maxMonths: number | null;
+  /** Active employees whose tenure falls in this bucket */
+  employeeCount: number;
+}
+
+/** A single data point in a trend series */
+export interface TrendPoint {
+  /**
+   * Start date of the aggregation period
+   * @format date
+   */
+  periodStart: string;
+  /**
+   * End date of the aggregation period
+   * @format date
+   */
+  periodEnd: string;
+  /** Metric-specific value object (structure varies by metric type) */
+  value: any;
+}
+
+/** Salary equality metrics comparing average salaries across genders */
+export interface SalaryEquality {
+  /** Salary metrics per gender group */
+  genders: GenderSalaryMetric[];
+  /**
+   * Percentage improvement in salary equality gap vs previous period
+   * @format float
+   */
+  improvement: number;
+  /** ISO currency code for the salary values */
+  currency: string;
+}
+
+/** Average salary metric for a single gender group */
+export interface GenderSalaryMetric {
+  /** Gender identifier (man, woman, other, prefer_not_to_say, unknown) */
+  gender: string;
+  /**
+   * Average salary for this gender group
+   * @format float
+   */
+  avgSalary: number;
+  /**
+   * Average salary as percentage of the highest-paid gender (0-100)
+   * @format float
+   */
+  percentage: number;
+  /** Number of employees in this gender group with salary data */
+  employeeCount: number;
+}
+
+/** Available filter option values for HR reporting dropdowns */
+export interface HrFilterOptions {
+  /** Distinct office names */
+  offices: string[];
+  /** Distinct address countries */
+  countries: string[];
+  /** Distinct gender values */
+  genders: string[];
+  /** Distinct HR position titles */
+  positions: string[];
+  /** Distinct employment types */
+  employmentTypes: string[];
+}
+
+/**
+ * A single reference-year data point in the pay-transparency trend series.
+ * All gap values are percentages with the same sign convention as
+ * `payTransparencyReport` (positive means men earn more on average).
+ */
+export interface PayTransparencyTrendPoint {
+  /** @example 2024 */
+  year: number;
+  /** @format float */
+  meanGenderPayGap: number;
+  /** @format float */
+  medianGenderPayGap: number;
+  /** @format float */
+  meanVariablePayGap?: number | null;
+  /** @format float */
+  medianVariablePayGap?: number | null;
+  overallGapExceeds5Pct: boolean;
+}
+
+/**
+ * Multi-year pay-transparency trend spanning the 4-year Art 9(9) retention
+ * window plus the current year. Points are ordered ascending by year; years
+ * with no salary data are omitted.
+ */
+export interface PayTransparencyTrend {
+  points: PayTransparencyTrendPoint[];
+}
+
+/**
+ * EU Pay Transparency Directive (2023/970) Article 9 metrics.
+ * All pay gap values are expressed as percentages where positive
+ * means male employees earn more on average.
+ */
+export interface PayTransparencyReport {
+  /** ISO currency code for salary values */
+  currency: string;
+  /**
+   * Mean gender pay gap as % of male average pay — (avgMale - avgFemale) / avgMale * 100
+   * @format float
+   */
+  meanGenderPayGap: number;
+  /**
+   * Median gender pay gap as % of male median pay
+   * @format float
+   */
+  medianGenderPayGap: number;
+  /**
+   * Mean gender pay gap in variable/complementary components (null until variable pay tracking is available)
+   * @format float
+   */
+  meanVariablePayGap?: number | null;
+  /**
+   * Median gender pay gap in variable/complementary components (null until variable pay tracking is available)
+   * @format float
+   */
+  medianVariablePayGap?: number | null;
+  /** Proportion of M/F receiving variable components (null until variable pay tracking is available) */
+  variablePayProportion?: VariablePayProportion | null;
+  /** Gender distribution across four pay quartile bands (Q1=lowest, Q4=highest) */
+  quartilePayBands: QuartilePayBand[];
+  /**
+   * Which category breakdown the UI should treat as the headline
+   * (Article 9) metric. Set to `grade` when at least one employee
+   * in scope is assigned to a job grade; otherwise `position` —
+   * a non-compliant fallback that the UI flags and nudges the
+   * tenant to replace with grades.
+   */
+  primaryBreakdown: "grade" | "position";
+  /**
+   * Gender pay gap per worker category, keyed by free-text position.
+   * Populated only when `primaryBreakdown == "position"` (i.e. the
+   * tenant hasn't adopted job grades yet and the report is
+   * operating in fallback mode). Empty when grades are configured.
+   */
+  categoryPayGaps: CategoryPayGap[];
+  /**
+   * Headline Article 9(1)(g) breakdown — gender pay gap per
+   * tenant-defined job grade (`hr_job_grade.name`). Populated when
+   * `primaryBreakdown == "grade"`; this is the array customers
+   * submit to their national authority. The Article 10 5%
+   * compliance trigger evaluates this list (not the position one).
+   */
+  categoryPayGapsByGrade: CategoryPayGap[];
+  /**
+   * Diagnostic drill-down — gender pay gap per `(grade, title)`
+   * pair. Helps HR pinpoint which title inside an otherwise-balanced
+   * grade is driving a gap. Populated alongside
+   * `categoryPayGapsByGrade` when grades exist; empty in position
+   * fallback mode. Rows below the per-gender sample threshold are
+   * dropped.
+   */
+  categoryPayGapsByGradeAndTitle: GradeTitlePayGap[];
+  /**
+   * Extension of the diagnostic table covering employees who have
+   * no grade assigned, grouped by job title only. Lets HR teams
+   * in the middle of a grading rollout still see title-level gap
+   * data for the unclassified part of their workforce. Populated
+   * in grade mode when ungraded employees exist; empty in
+   * position fallback mode (the position-keyed table already
+   * covers everyone there) and when every employee is graded.
+   * Rows below the per-gender sample threshold are dropped.
+   */
+  categoryPayGapsByTitleUngraded: CategoryPayGap[];
+  /**
+   * Job-grade adoption stats for the in-scope employees. Drives the
+   * UI's grade-readiness banner (no grades configured / partial
+   * coverage). Counts are post-FTE+currency normalisation, so an
+   * employee dropped during normalisation isn't double-counted as
+   * "ungraded".
+   */
+  gradeCoverage: GradeCoverage;
+  /** Compliance assessment against EU Pay Transparency Directive thresholds */
+  complianceStatus: ComplianceStatus;
+  /** Data coverage statistics for the pay transparency report */
+  employeeCoverage: EmployeeCoverage;
+}
+
+/** Gender distribution within a single pay quartile band */
+export interface QuartilePayBand {
+  /** Quartile identifier: Q1=lowest 25%, Q4=highest 25% */
+  quartile: "Q1" | "Q2" | "Q3" | "Q4";
+  /** Number of female employees in this quartile */
+  femaleCount: number;
+  /** Number of male employees in this quartile */
+  maleCount: number;
+  /** Number of employees with other/unknown gender in this quartile */
+  otherCount: number;
+  /** Total number of employees in this quartile */
+  totalCount: number;
+  /**
+   * Percentage of employees in this quartile who are female
+   * @format float
+   */
+  femalePercentage: number;
+  /**
+   * Percentage of employees in this quartile who are male
+   * @format float
+   */
+  malePercentage: number;
+}
+
+/**
+ * Gender pay gap analysis for a single worker category (position), broken down by
+ * ordinary basic wage/salary AND complementary/variable components per Article 9(1)(g).
+ * Per-gender averages are null when the category contains no employees of that gender;
+ * gap fields are null when only one gender is represented (no gap to compute).
+ */
+export interface CategoryPayGap {
+  /** Worker category name (position title) */
+  category: string;
+  /**
+   * Average base salary for female employees (null when there are none)
+   * @format float
+   */
+  baseFemaleAvgSalary?: number | null;
+  /**
+   * Average base salary for male employees (null when there are none)
+   * @format float
+   */
+  baseMaleAvgSalary?: number | null;
+  /**
+   * Mean base pay gap (null when only one gender is present)
+   * @format float
+   */
+  baseMeanPayGap?: number | null;
+  /**
+   * Median base pay gap (null when only one gender is present)
+   * @format float
+   */
+  baseMedianPayGap?: number | null;
+  /** Number of female employees with base pay in this category */
+  baseFemaleCount: number;
+  /** Number of male employees with base pay in this category */
+  baseMaleCount: number;
+  /**
+   * Average variable pay for female employees (null when there are none)
+   * @format float
+   */
+  variableFemaleAvgSalary?: number | null;
+  /**
+   * Average variable pay for male employees (null when there are none)
+   * @format float
+   */
+  variableMaleAvgSalary?: number | null;
+  /**
+   * Mean variable pay gap (null when only one gender is present)
+   * @format float
+   */
+  variableMeanPayGap?: number | null;
+  /**
+   * Median variable pay gap (null when only one gender is present)
+   * @format float
+   */
+  variableMedianPayGap?: number | null;
+  /** Number of female employees with variable pay in this category */
+  variableFemaleCount: number;
+  /** Number of male employees with variable pay in this category */
+  variableMaleCount: number;
+  /**
+   * True when the base mean pay gap is defined and at least 5%
+   * (Article 10 trigger; base salary only). Always false for
+   * single-gender categories where no gap can be computed.
+   */
+  exceedsThreshold: boolean;
+}
+
+/**
+ * Gender pay gap for a single (job grade, position title) pair.
+ * Used as the diagnostic drill-down underneath the headline by-grade
+ * breakdown — answers "is one specific title within this grade
+ * carrying the gap?". Grade and title remain structured separately
+ * (no concatenated key) so CSV/export consumers can column-align.
+ */
+export type GradeTitlePayGap = CategoryPayGap & {
+  /** Job grade name (e.g. "Engineer L3") */
+  grade: string;
+  /** Free-text position / job title within the grade */
+  title: string;
+};
+
+/**
+ * Job-grade adoption stats for the in-scope employees. Drives the
+ * UI's grade-readiness banner (no grades configured / partial
+ * coverage). Counts are post-FTE+currency normalisation, so an
+ * employee dropped during normalisation isn't double-counted as
+ * "ungraded".
+ */
+export interface GradeCoverage {
+  /** Active employees in scope (with at least one normalised salary row) */
+  totalEmployees: number;
+  /** Subset of totalEmployees whose employment record carries a jobGradeId */
+  gradedEmployees: number;
+  /** Subset of totalEmployees with no jobGradeId — excluded from the headline grade metric */
+  ungradedEmployees: number;
+  /** Number of hr_job_grade rows configured in the tenant (regardless of assignment) */
+  configuredGradeCount: number;
+}
+
+/** Compliance assessment against EU Pay Transparency Directive thresholds */
+export interface ComplianceStatus {
+  /** True if overall mean gender pay gap exceeds 5% */
+  overallGapExceeds5Pct: boolean;
+  /** List of worker category names where pay gap exceeds 5% */
+  categoriesExceeding5Pct: string[];
+}
+
+/** Data coverage statistics for the pay transparency report */
+export interface EmployeeCoverage {
+  /** Total active employees in scope */
+  totalEmployees: number;
+  /** Employees with current salary records */
+  employeesWithSalaryData: number;
+  /** Employees with gender information recorded */
+  employeesWithGenderData: number;
+  /**
+   * Employees dropped from pay-gap math because no exchange rate was
+   * available from their salary currency to the reporting currency
+   * for the snapshot date. Non-zero values indicate missing CurrencyRates
+   * entries that admins should fix.
+   */
+  employeesExcludedFxMissing: number;
+}
+
+/** Salary distribution by position title */
+export interface SalaryByTitle {
+  /** ISO currency code for salary values */
+  currency: string;
+  /** Salary data per position title, sorted by employee count descending */
+  titles: TitleSalary[];
+}
+
+/** Average salary metrics for a single position title */
+export interface TitleSalary {
+  /** Position title */
+  title: string;
+  /**
+   * Average base salary for employees in this position
+   * @format float
+   */
+  avgBaseSalary: number;
+  /**
+   * Average total compensation (base + all variable) for employees in this position
+   * @format float
+   */
+  avgTotalCompensation: number;
+  /** Number of employees in this position */
+  employeeCount: number;
+}
+
+/** Salary distribution by age bracket */
+export interface SalaryByAge {
+  /** ISO currency code for salary values */
+  currency: string;
+  /** Salary data per age bracket */
+  brackets: AgeBracketSalary[];
+  /**
+   * Percentage of employees with date of birth data (0-100)
+   * @format float
+   */
+  coverage: number;
+}
+
+/** Average salary metrics for a single age bracket */
+export interface AgeBracketSalary {
+  /** Age bracket label (e.g. Under 25, 25-34, 35-44, 45-54, 55+) */
+  bracket: string;
+  /**
+   * Average base salary for employees in this age bracket
+   * @format float
+   */
+  avgBaseSalary: number;
+  /**
+   * Average total compensation (base + all variable) for employees in this age bracket
+   * @format float
+   */
+  avgTotalCompensation: number;
+  /** Number of employees in this age bracket */
+  employeeCount: number;
+}
+
+/** Proportion of employees receiving variable pay by gender */
+export type VariablePayProportion = {
+  /** @format float */
+  femalePercentage?: number;
+  /** @format float */
+  malePercentage?: number;
+  femaleCount?: number;
+  maleCount?: number;
+} | null;
+
 export interface GetHrNotesResponse {
   notes: HrNote[];
 }
@@ -5552,6 +7157,93 @@ export type InvestmentResponse = InvestmentBase & {
   updatedAt: string;
 };
 
+/** A job grade — tenant-defined worker category for pay transparency reporting */
+export interface JobGrade {
+  /**
+   * Unique identifier
+   * @format uuid
+   */
+  id: string;
+  /** Display name of the grade (e.g. "Engineer L3") */
+  name: string;
+  /** Optional identifier for integration with external systems */
+  externalId: string | null;
+  /**
+   * Optional numeric level for ordering and display. Higher numbers
+   * typically indicate more senior grades. Used purely for sort
+   * order — no compensation policy is enforced from this field.
+   */
+  level: number | null;
+  /** Optional human-readable description of the grade scope */
+  description: string | null;
+  /**
+   * Whether this grade is disabled. Disabled grades cannot be assigned
+   * to new employment records but remain on existing ones.
+   */
+  disabled: boolean;
+  /**
+   * True when at least one employment record (current or historical)
+   * references this grade. Clients use this to gate destructive actions
+   * — a grade that is in use cannot be deleted and should be disabled instead.
+   */
+  inUse: boolean;
+  /** @format date-time */
+  createdAt: string;
+  /** @format date-time */
+  updatedAt: string;
+}
+
+/** Request body for creating a job grade */
+export interface JobGradeCreateRequest {
+  /**
+   * Display name of the grade. Must be unique.
+   * @minLength 1
+   * @maxLength 255
+   */
+  name: string;
+  /**
+   * Optional identifier for integration with external systems. Must be unique when provided.
+   * @maxLength 255
+   */
+  externalId?: string | null;
+  /** Optional numeric level for ordering. */
+  level?: number | null;
+  /**
+   * Optional human-readable description.
+   * @maxLength 1000
+   */
+  description?: string | null;
+}
+
+/** Request body for updating a job grade. Only provided fields are updated. */
+export interface JobGradeUpdateRequest {
+  /**
+   * Display name of the grade. Must be unique.
+   * @minLength 1
+   * @maxLength 255
+   */
+  name?: string;
+  /**
+   * Optional identifier for integration with external systems. Must be unique when provided.
+   * @maxLength 255
+   */
+  externalId?: string | null;
+  /** Optional numeric level for ordering. */
+  level?: number | null;
+  /**
+   * Optional human-readable description.
+   * @maxLength 1000
+   */
+  description?: string | null;
+  /** Whether this grade should be disabled. */
+  disabled?: boolean;
+}
+
+export interface JobGradeErrorResponse {
+  /** Human-readable error message */
+  message: string;
+}
+
 export interface LabelRequestBase {
   /**
    * Display name of the label
@@ -5706,6 +7398,16 @@ export interface OAuthClient {
   is_active: boolean;
   /** Whether the client was created via dynamic client registration (RFC 7591) */
   is_dynamic: boolean;
+  /**
+   * When set, this OAuth client authenticates a service account
+   * (non-human principal) — its grant_types is
+   * ["client_credentials"] and the access token's sub equals this
+   * service account id. Managed via /v1/service-accounts and its
+   * /credentials sub-resource. Null for human-driven clients
+   * (authorization_code / refresh_token grants).
+   * @format uuid
+   */
+  service_account_id?: string | null;
   /**
    * When the client was created
    * @format date-time
@@ -5903,6 +7605,90 @@ export interface OAuthSettingsUpdateRequest {
   dynamic_client_mcp_enabled?: boolean;
   /** Maximum session duration from initial auth in seconds (null = no limit) */
   dynamic_client_max_session_duration_seconds?: number | null;
+}
+
+/** An offering record */
+export interface OfferingV2 {
+  /**
+   * Unique identifier
+   * @format uuid
+   */
+  id: string;
+  /** Display name (e.g. "Cloud Migration") */
+  name: string;
+  /** Optional human-readable description */
+  description: string | null;
+  /**
+   * Optional organization unit this offering belongs to. `null` when the
+   * offering is not scoped to a specific unit.
+   * @format uuid
+   */
+  organizationUnitId: string | null;
+  /**
+   * When the offering was created
+   * @format date-time
+   */
+  createdAt: string;
+  /**
+   * When the offering was last modified
+   * @format date-time
+   */
+  updatedAt: string;
+}
+
+/** A paginated list of offerings */
+export interface OfferingListResponseV2 {
+  data: OfferingV2[];
+  pagination: PaginationInfo;
+}
+
+/** Request body for creating an offering */
+export interface OfferingCreateRequestV2 {
+  /**
+   * Display name
+   * @minLength 1
+   * @maxLength 255
+   */
+  name: string;
+  /**
+   * Optional human-readable description
+   * @maxLength 1024
+   */
+  description?: string | null;
+  /**
+   * Optional organization unit this offering belongs to
+   * @format uuid
+   */
+  organizationUnitId?: string | null;
+}
+
+/**
+ * Request body for updating an offering. Only provided fields are updated.
+ * `description` and `organizationUnitId` follow tri-state PATCH semantics:
+ * omitted keeps the existing value, `null` clears it, a value sets it.
+ */
+export interface OfferingUpdateRequestV2 {
+  /**
+   * Display name
+   * @minLength 1
+   * @maxLength 255
+   */
+  name?: string;
+  /**
+   * Optional human-readable description
+   * @maxLength 1024
+   */
+  description?: string | null;
+  /**
+   * Optional organization unit this offering belongs to
+   * @format uuid
+   */
+  organizationUnitId?: string | null;
+}
+
+export interface OfferingErrorResponseV2 {
+  /** Human-readable error message */
+  message: string;
 }
 
 export interface OpeningResponse {
@@ -6250,6 +8036,8 @@ export interface OpeningResponseV2 {
   /** @format uuid */
   roleId?: string;
   roleName?: string;
+  /** The role's externalId, when set. Null if no external mapping. */
+  roleExternalId?: string | null;
   /** The seniority of the opening */
   seniority?: {
     /**
@@ -6311,6 +8099,8 @@ export interface MergeTargetOpening {
   /** @format uuid */
   roleId?: string | null;
   roleName?: string | null;
+  /** The role's externalId, when set. Null if no external mapping or no role. */
+  roleExternalId?: string | null;
   /** The allocation mode of the opening */
   allocationMode?: AllocationModeEnum;
   allocations?: Allocation[];
@@ -6615,11 +8405,11 @@ export interface OpeningStaffingEntryV2 {
   /** @format uuid */
   avatarFileId?: string | null;
   /**
-   * Internal staffing note about this employee on this opening. Returned only when the caller has `opening:full_read` on the opening or is the subject employee. Sourced from CandidateNote when present.
+   * Internal staffing note about this employee on this opening. Returned only when you have read access to the opening or are the subject employee. Sourced from CandidateNote when present.
    * @maxLength 1000
    */
   note?: string | null;
-  /** Buy rate from the candidate row for this (opening, employee) pair, if a candidate row exists. Returned only when the caller has `opening:full_read` on the opening. */
+  /** Buy rate from the candidate row for this (opening, employee) pair, if a candidate row exists. Returned only when you have read access to the opening. */
   buyRate?: number | null;
   /** Sell rate from the candidate row. Same gate as buyRate. */
   sellRate?: number | null;
@@ -6634,7 +8424,7 @@ export interface OpeningStaffingEntryV2 {
  * OpeningStaffingEntryV2 with candidate-specific stage information.
  */
 export type OpeningCandidateV2 = OpeningStaffingEntryV2 & {
-  /** Candidate stage (e.g. CANDIDATE, CONFIRMED, DECLINED). Null when no stage has been assigned; not gated by opening:full_read — returned whenever the candidate record is visible. */
+  /** Candidate stage (e.g. CANDIDATE, CONFIRMED, DECLINED). Null when no stage has been assigned; not gated by read access to the opening — returned whenever the candidate record is visible. */
   stage?: string | null;
   /** Human-readable stage label. */
   stageDescription?: string | null;
@@ -6652,8 +8442,8 @@ export interface StaffingBoardResponseV2 {
    */
   openingId: string;
   /**
-   * Type of the parent projectlike. Drives lane visibility on the
-   * frontend (e.g. the Contracted lane is hidden for opportunities).
+   * Type of the parent projectlike. Drives lane visibility
+   * (e.g. the Contracted lane is hidden for opportunities).
    * ABSENCE is never returned — the endpoint refuses absences with 404.
    */
   projectlikeType: "INTERNAL" | "EXTERNAL" | "OPPORTUNITY" | "IDLE";
@@ -6674,7 +8464,7 @@ export interface StaffingBoardResponseV2 {
 
 /**
  * A single employee with all of their relations to this opening
- * attached. The frontend buckets each row into a kanban lane based
+ * attached. Each row is bucketed into a kanban lane based
  * on the relation fields below.
  */
 export interface StaffingBoardEmployeeV2 {
@@ -7486,6 +9276,8 @@ export interface ProjectlikeOpeningPermission {
   canManageCandidates?: boolean;
   /** Whether the user can manage contractees on the opening */
   canManageContractees?: boolean;
+  /** True when the contractee cannot be uncontracted because hours have been reported against the opening */
+  uncontractBlocked?: boolean;
 }
 
 export interface ProjectCreateRequest {
@@ -8152,6 +9944,8 @@ export interface ProjectSettingsResponse {
     /** The name of the region. */
     name?: string;
   } | null;
+  /** Default for whether invoice attachments are sent to the finance integration for invoices created for this project. */
+  sendAttachmentToIntegrationDefault?: boolean;
 }
 
 /** Request body for updating project or opportunity settings. */
@@ -8187,6 +9981,8 @@ export interface ProjectSettingsUpdateRequest {
    * @format uuid
    */
   regionId?: string | null;
+  /** Default for whether invoice attachments are sent to the finance integration for invoices created for this project. */
+  sendAttachmentToIntegrationDefault?: boolean;
 }
 
 export interface RevenueRecognitionBase {
@@ -8653,6 +10449,13 @@ export interface CommercialRoleResponse {
 export interface EmployeeSalary {
   /** @format uuid */
   id?: string;
+  /**
+   * The employee this salary belongs to. Always populated by the
+   * cross-employee list endpoint (GET /v1/salary); omitted by the
+   * per-employee endpoints where the employee is already in the path.
+   * @format uuid
+   */
+  employeeId?: string | null;
   salaryAmount: number;
   salaryCurrency: string;
   description?: string | null;
@@ -8681,8 +10484,6 @@ export interface EmployeeSalaryCreateRequest {
   startDate: string;
   /** @format date */
   endDate?: string | null;
-  /** @format uuid */
-  authorId: string;
   /**
    * Reference to the salary type
    * @format uuid
@@ -8698,13 +10499,91 @@ export interface EmployeeSalaryUpdateRequest {
   startDate: string;
   /** @format date */
   endDate?: string | null;
-  /** @format uuid */
-  authorId: string;
   /**
    * Reference to the salary type
    * @format uuid
    */
   salaryTypeId?: string | null;
+}
+
+/** A salary type that categorizes employee salary records */
+export interface SalaryType {
+  /**
+   * Unique identifier
+   * @format uuid
+   */
+  id: string;
+  /** Display name of the salary type */
+  name: string;
+  /** Optional identifier for integration with external systems */
+  externalId: string | null;
+  /**
+   * Classification used by pay transparency and salary analytics.
+   * - `base`: fixed recurring compensation (monthly salary, hourly salary).
+   * - `variable`: performance- or role-based pay (bonus, commission, overtime,
+   *   allowances). Excluded from base-pay gender gap metrics per EU Directive
+   *   2023/970 and aggregated separately.
+   */
+  category: "base" | "variable";
+  /** Whether this salary type is disabled. Disabled types cannot be assigned to new salary records but remain on existing ones. */
+  disabled: boolean;
+  /**
+   * True when at least one salary record references this type. Clients use this
+   * to gate destructive actions — a type that is in use cannot be deleted and
+   * should be disabled instead.
+   */
+  inUse: boolean;
+  /**
+   * When the salary type was created
+   * @format date-time
+   */
+  createdAt: string;
+  /**
+   * When the salary type was last modified
+   * @format date-time
+   */
+  updatedAt: string;
+}
+
+/** Request body for creating a salary type */
+export interface SalaryTypeCreateRequest {
+  /**
+   * Display name of the salary type. Must be unique.
+   * @minLength 1
+   * @maxLength 255
+   */
+  name: string;
+  /**
+   * Optional identifier for integration with external systems. Must be unique when provided.
+   * @maxLength 255
+   */
+  externalId?: string | null;
+  /** Classification for pay transparency and analytics. Defaults to `base` when omitted. */
+  category?: "base" | "variable";
+}
+
+/** Request body for updating a salary type. Only provided fields are updated. */
+export interface SalaryTypeUpdateRequest {
+  /**
+   * Display name of the salary type. Must be unique.
+   * @minLength 1
+   * @maxLength 255
+   */
+  name?: string;
+  /**
+   * Optional identifier for integration with external systems. Must be unique when provided.
+   * @maxLength 255
+   */
+  externalId?: string | null;
+  /** Classification for pay transparency and analytics. */
+  category?: "base" | "variable";
+  /** Whether this salary type should be disabled */
+  disabled?: boolean;
+}
+
+export interface SalaryTypeErrorResponse {
+  /** Human-readable error message */
+  message: string;
 }
 
 export interface ScheduledFeeBase {
@@ -8944,6 +10823,13 @@ export interface InvoiceOtherItemResponse {
    * @example "2024-04-10T09:30:00Z"
    */
   checkedAt?: string;
+  /**
+   * VAT rate applied to this invoice row.
+   * @format uuid
+   */
+  vatRateId?: string | null;
+  /** VAT percentage of the row's VAT rate. */
+  vatPercentage?: number | null;
 }
 
 /** Fields that can be updated for an invoice other item */
@@ -8979,6 +10865,14 @@ export interface InvoiceOtherItemUpdateRequest {
    * @example "def45678-e89b-12d3-a456-426614174000"
    */
   checkedById?: string | null;
+  /**
+   * VAT rate applied to this invoice row, independent of the product. Set to null to clear.
+   * Assigning a disabled (soft-retired) rate is rejected with 400 unless it is already on the row
+   * (grandfathered); an unknown rate returns 400.
+   * @format uuid
+   * @example "a1b2c3d4-e89b-12d3-a456-426614174000"
+   */
+  vatRateId?: string | null;
 }
 
 export interface ScimError {
@@ -9268,6 +11162,43 @@ export interface SeniorityErrorResponse {
   message: string;
 }
 
+export interface ServiceAccount {
+  /** @format uuid */
+  id: string;
+  name: string;
+  description?: string | null;
+  /** @format uuid */
+  createdByEmployeeId: string;
+  /** @format date-time */
+  createdAt: string;
+  /** @format date-time */
+  updatedAt: string;
+  /** @format date-time */
+  deactivatedAt?: string | null;
+  deactivationReason?: string | null;
+}
+
+export type ServiceAccountDetail = ServiceAccount & {
+  /** Number of active (non-revoked) credentials issued to this service account. */
+  credentialCount?: number;
+};
+
+export interface ServiceAccountCredential {
+  /** OAuth client id. Used in HTTP Basic auth when redeeming a token. */
+  clientId: string;
+  /** Human-readable label chosen by the admin (e.g. "prod-runner", "ci-bot"). */
+  name: string;
+  /** @format date-time */
+  createdAt: string;
+  /** Access token validity in seconds. */
+  accessTokenValiditySeconds?: number;
+}
+
+export type ServiceAccountCredentialWithSecret = ServiceAccountCredential & {
+  /** The OAuth client secret. Returned only at creation and not retrievable later. */
+  clientSecret: string;
+};
+
 export interface SkillCreateRequest {
   externalId?: string;
   name?: string;
@@ -9306,6 +11237,97 @@ export interface SkillTranslationRequest {
   description?: string;
 }
 
+/** A skill record */
+export interface SkillV2 {
+  /**
+   * Unique identifier
+   * @format uuid
+   */
+  id: string;
+  /** Display name (e.g. "Go") */
+  name: string;
+  /** Optional human-readable description */
+  description: string | null;
+  /** Optional category grouping */
+  category: string | null;
+  /** Optional external identifier for integrations */
+  externalId: string | null;
+  /**
+   * When the skill was created
+   * @format date-time
+   */
+  createdAt: string;
+  /**
+   * When the skill was last modified
+   * @format date-time
+   */
+  updatedAt: string;
+}
+
+/** A paginated list of skills */
+export interface SkillListResponseV2 {
+  data: SkillV2[];
+  pagination: PaginationInfo;
+}
+
+/** Request body for creating a skill */
+export interface SkillCreateRequestV2 {
+  /**
+   * Display name
+   * @minLength 1
+   * @maxLength 255
+   */
+  name: string;
+  /**
+   * Optional human-readable description
+   * @maxLength 1024
+   */
+  description?: string | null;
+  /**
+   * Optional category grouping
+   * @maxLength 255
+   */
+  category?: string | null;
+  /**
+   * Optional external identifier for integrations
+   * @maxLength 255
+   */
+  externalId?: string | null;
+}
+
+/**
+ * Request body for updating a skill. Only provided fields are updated;
+ * omitted or null fields are left unchanged.
+ */
+export interface SkillUpdateRequestV2 {
+  /**
+   * Display name
+   * @minLength 1
+   * @maxLength 255
+   */
+  name?: string;
+  /**
+   * Optional human-readable description
+   * @maxLength 1024
+   */
+  description?: string | null;
+  /**
+   * Optional category grouping
+   * @maxLength 255
+   */
+  category?: string | null;
+  /**
+   * Optional external identifier for integrations
+   * @maxLength 255
+   */
+  externalId?: string | null;
+}
+
+export interface SkillErrorResponseV2 {
+  /** Human-readable error message */
+  message: string;
+}
+
 export interface SkillTranslationResponse {
   /**
    * Translation ID
@@ -9342,6 +11364,120 @@ export interface SkillTranslationResponse {
    * @format date-time
    */
   updatedAt?: string;
+}
+
+/** A subcategory record */
+export interface SubcategoryV2 {
+  /**
+   * Unique identifier
+   * @format uuid
+   */
+  id: string;
+  /** Display name */
+  name: string;
+  /** Optional human-readable description */
+  description: string | null;
+  /** Whether the subcategory is only usable for hour reporting */
+  hourReportingOnly: boolean;
+  /** Whether the subcategory is confidential */
+  confidential: boolean;
+  /** Whether the subcategory applies to full-time employees only */
+  fullTimeOnly: boolean;
+  /** Optional subcategory type classifier */
+  subcategoryType: string | null;
+  /**
+   * When the subcategory was archived, if any (read-only)
+   * @format date-time
+   */
+  archivedAt: string | null;
+  /**
+   * When the subcategory was created
+   * @format date-time
+   */
+  createdAt: string;
+  /**
+   * When the subcategory was last modified
+   * @format date-time
+   */
+  updatedAt: string;
+}
+
+/** A paginated list of subcategories */
+export interface SubcategoryListResponseV2 {
+  data: SubcategoryV2[];
+  pagination: PaginationInfo;
+}
+
+/** Request body for creating a subcategory */
+export interface SubcategoryCreateRequestV2 {
+  /**
+   * Display name
+   * @minLength 1
+   * @maxLength 255
+   */
+  name: string;
+  /**
+   * Optional human-readable description
+   * @maxLength 1024
+   */
+  description?: string | null;
+  /**
+   * Whether the subcategory is only usable for hour reporting
+   * @default false
+   */
+  hourReportingOnly?: boolean;
+  /**
+   * Whether the subcategory is confidential
+   * @default false
+   */
+  confidential?: boolean;
+  /**
+   * Whether the subcategory applies to full-time employees only
+   * @default false
+   */
+  fullTimeOnly?: boolean;
+  /**
+   * Optional subcategory type classifier
+   * @maxLength 255
+   */
+  subcategoryType?: string | null;
+}
+
+/**
+ * Request body for updating a subcategory. Only provided fields are
+ * updated; `description` and `subcategoryType` follow tri-state PATCH
+ * semantics: omitted keeps the existing value, `null` clears it, a value
+ * sets it. Boolean fields are updated only when present. `archivedAt` is
+ * read-only and cannot be set here.
+ */
+export interface SubcategoryUpdateRequestV2 {
+  /**
+   * Display name
+   * @minLength 1
+   * @maxLength 255
+   */
+  name?: string;
+  /**
+   * Optional human-readable description
+   * @maxLength 1024
+   */
+  description?: string | null;
+  /** Whether the subcategory is only usable for hour reporting */
+  hourReportingOnly?: boolean;
+  /** Whether the subcategory is confidential */
+  confidential?: boolean;
+  /** Whether the subcategory applies to full-time employees only */
+  fullTimeOnly?: boolean;
+  /**
+   * Optional subcategory type classifier
+   * @maxLength 255
+   */
+  subcategoryType?: string | null;
+}
+
+export interface SubcategoryErrorResponseV2 {
+  /** Human-readable error message */
+  message: string;
 }
 
 /** Task budget values to create or update. */
@@ -9385,6 +11521,159 @@ export interface TaskBudget {
    * @format date-time
    */
   updatedAt: string;
+}
+
+/** A task record */
+export interface TaskV2 {
+  /**
+   * Unique identifier
+   * @format uuid
+   */
+  id: string;
+  /** Display name (e.g. "Development") */
+  name: string;
+  /** Optional human-readable description */
+  description: string | null;
+  /**
+   * Owning project. Null for a global task template available to all
+   * projects.
+   * @format uuid
+   */
+  projectId: string | null;
+  /**
+   * Optional parent task for hierarchical task structures
+   * @format uuid
+   */
+  parentTaskId: string | null;
+  /** Optional display order */
+  order: number | null;
+  /** Whether time booked to this task is billable */
+  billable: boolean | null;
+  /** Whether the task is active */
+  active: boolean | null;
+  /** Whether the task is a default template */
+  defaultTemplate: boolean | null;
+  /** Optional commercial model */
+  commercialModel: "TIME_MATERIALS" | "FIXED_PRICE" | null;
+  /** Optional external identifier for integrations */
+  externalId: string | null;
+  /** Optional external product identifier for integrations */
+  taskProductExternalId: string | null;
+  /**
+   * When the task was created
+   * @format date-time
+   */
+  createdAt: string;
+  /**
+   * When the task was last modified
+   * @format date-time
+   */
+  updatedAt: string;
+}
+
+/** A paginated list of tasks */
+export interface TaskListResponseV2 {
+  data: TaskV2[];
+  pagination: PaginationInfo;
+}
+
+/**
+ * Request body for creating a task. A task with no `projectId` is a global
+ * task template available to all projects.
+ */
+export interface TaskCreateRequestV2 {
+  /**
+   * Display name
+   * @minLength 1
+   * @maxLength 255
+   */
+  name: string;
+  /**
+   * Optional human-readable description
+   * @maxLength 1024
+   */
+  description?: string | null;
+  /**
+   * Owning project. Omit or null to create a global task template.
+   * @format uuid
+   */
+  projectId?: string | null;
+  /** Optional display order */
+  order?: number | null;
+  /** Whether time booked to this task is billable */
+  billable?: boolean | null;
+  /** Whether the task is active */
+  active?: boolean | null;
+  /** Whether the task is a default template */
+  defaultTemplate?: boolean | null;
+  /** Optional commercial model */
+  commercialModel?: "TIME_MATERIALS" | "FIXED_PRICE" | null;
+  /**
+   * Optional external identifier for integrations
+   * @maxLength 255
+   */
+  externalId?: string | null;
+  /**
+   * Optional external product identifier for integrations
+   * @maxLength 255
+   */
+  taskProductExternalId?: string | null;
+}
+
+/**
+ * Request body for updating a task. Only provided fields are updated;
+ * `description`, `projectId`, `parentTaskId`, `commercialModel`,
+ * `externalId` and `taskProductExternalId` follow tri-state PATCH
+ * semantics: omitted keeps the existing value, `null` clears it, a value
+ * sets it.
+ */
+export interface TaskUpdateRequestV2 {
+  /**
+   * Display name
+   * @minLength 1
+   * @maxLength 255
+   */
+  name?: string;
+  /**
+   * Optional human-readable description
+   * @maxLength 1024
+   */
+  description?: string | null;
+  /**
+   * Owning project, or null for a global task template
+   * @format uuid
+   */
+  projectId?: string | null;
+  /**
+   * Optional parent task for hierarchical task structures
+   * @format uuid
+   */
+  parentTaskId?: string | null;
+  /** Optional display order */
+  order?: number | null;
+  /** Whether time booked to this task is billable */
+  billable?: boolean | null;
+  /** Whether the task is active */
+  active?: boolean | null;
+  /** Whether the task is a default template */
+  defaultTemplate?: boolean | null;
+  /** Optional commercial model */
+  commercialModel?: "TIME_MATERIALS" | "FIXED_PRICE" | null;
+  /**
+   * Optional external identifier for integrations
+   * @maxLength 255
+   */
+  externalId?: string | null;
+  /**
+   * Optional external product identifier for integrations
+   * @maxLength 255
+   */
+  taskProductExternalId?: string | null;
+}
+
+export interface TaskErrorResponseV2 {
+  /** Human-readable error message */
+  message: string;
 }
 
 export interface Team {
@@ -10123,7 +12412,10 @@ export interface AllocatedHour {
    * @format date
    */
   date: string;
-  /** Minutes allocated */
+  /**
+   * Minutes allocated (kept at full precision; the weekly total is rounded once by the consumer)
+   * @format double
+   */
   minutes: number;
 }
 
@@ -10218,6 +12510,10 @@ export interface Reservation {
   description: string;
   /** Allocation for the week */
   allocationThisWeek: number;
+  /** Total allocated minutes for this opening across all time */
+  totalAllocatedMinutes?: number;
+  /** Total logged minutes against this opening across all time */
+  totalLoggedMinutes?: number;
   role?: Role;
 }
 
@@ -10262,6 +12558,10 @@ export interface Task {
   active: boolean;
   /** Whether the task is a default template */
   defaultTemplate: boolean;
+  /** Budgeted minutes for this task (from planned hours in task budget) */
+  budgetedMinutes?: number;
+  /** Total logged minutes for this task across all time */
+  totalLoggedMinutes?: number;
 }
 
 export type TimeReportingLimitation = {
@@ -10304,6 +12604,74 @@ export interface WeekFreezeInfo {
   freezesAt?: string | null;
 }
 
+/**
+ * An employee's vacation balance. On the GET endpoint, id/remainingDays/
+ * effectiveDate/updatedAt are null when no balance ledger entry exists
+ * yet (the "no balance set" state); employeeId is always present. The
+ * PUT endpoint always returns a fully-populated balance.
+ */
+export interface EmployeeVacationBalance {
+  /** @format uuid */
+  id: string | null;
+  /** @format uuid */
+  employeeId: string;
+  /** @format double */
+  remainingDays: number | null;
+  /** @format date */
+  effectiveDate: string | null;
+  /** @format date-time */
+  updatedAt: string | null;
+}
+
+export interface EmployeeVacationBalanceUpdateRequest {
+  /**
+   * Vacation days remaining. Must be non-negative; an upper bound of
+   * 365 keeps the value within the underlying numeric(10,2) column
+   * and rules out accidental data-entry mistakes.
+   * @format double
+   * @min 0
+   * @max 365
+   */
+  remainingDays: number;
+  /** @format date */
+  effectiveDate: string;
+  /** Reason for the balance change (will be recorded in changelog) */
+  reason?: string | null;
+}
+
+export interface VacationBalanceListEntry {
+  /** @format uuid */
+  employeeId: string;
+  employeeName: string;
+  /** @format uuid */
+  avatarFileId?: string | null;
+  /**
+   * Null when the employee has no balance ledger entry yet.
+   * @format double
+   */
+  remainingDays?: number | null;
+  /** @format date */
+  effectiveDate?: string | null;
+  /** @format date-time */
+  updatedAt?: string | null;
+}
+
+export interface VacationBalanceChangelogEntry {
+  /** @format uuid */
+  id: string;
+  /** @format double */
+  previousDays: number;
+  /** @format double */
+  newDays: number;
+  /** @format double */
+  netChange: number;
+  reason?: string | null;
+  authorName: string;
+  authorAvatar?: string | null;
+  /** @format date-time */
+  createdAt: string;
+}
+
 export interface WonLostReasonCreateRequest {
   externalId?: string | null;
   name: string;
@@ -10314,6 +12682,30 @@ export interface WonLostReasonUpdateRequest {
   externalId?: string | null;
   name?: string;
   description?: string | null;
+}
+
+export interface WonLostReasonBatchUpdateItem {
+  /**
+   * ID of the existing active reason to update.
+   * @format uuid
+   */
+  id: string;
+  /** New external identifier. Omit to leave unchanged; send null to clear. */
+  externalId?: string | null;
+  /** New name. Omit to leave unchanged. */
+  name?: string;
+  /** New description. Omit to leave unchanged; send null to clear. */
+  description?: string | null;
+}
+
+/** Set of changes to apply atomically. At least one of create, update, or delete must be non-empty. */
+export interface WonLostReasonBatchRequest {
+  /** Reasons to create. A create whose externalId already exists reactivates that row (upsert). */
+  create?: WonLostReasonCreateRequest[];
+  /** Partial updates to existing active reasons, keyed by id. */
+  update?: WonLostReasonBatchUpdateItem[];
+  /** IDs of active reasons to soft-delete. */
+  delete?: string[];
 }
 
 export interface WonLostReasonResponse {
@@ -10606,7 +12998,7 @@ export class HttpClient<SecurityDataType = unknown> {
  * @baseUrl {basePath}
  *
  * ### **The AI Operating platform for Professional Services**
- * [Agileday](https://www.agileday.com) is a professional services automation (PSA) platform that connects talent, allocations, timesheets, and project financials for services firms with 50–10,000 employees. We help professional service firms maximize utilization, improve employee experience, and scale their business through data-driven transparency.
+ * [Agileday](https://www.agileday.com) is a professional services automation (PSA) platform for Humans and Agents. It connects talent, allocations, timesheets, and project financials for services firms with 50–10,000 employees. We help professional service firms maximize utilization, improve employee experience, and scale their business through data-driven transparency.
  *
  * ---
  *
@@ -10614,6 +13006,7 @@ export class HttpClient<SecurityDataType = unknown> {
  * The **Agileday Public API** enables you to build custom integrations, automate workflows, and synchronize data between your existing tech stack and the Agileday platform.
  *
  * * **OpenAPI Specification:** Download or view the raw [openapi.yaml](./openapi.yaml) file.
+ * * **MCP Server:** View guide to use our [MCP server](https://help.agileday.io/en/articles/13170463-agileday-mcp) and list all tools.
  * * **Technical Manual:** For detailed guidance on our data model and authentication, please visit our [Integration Guides](https://help.agileday.io/en/collections/9392755-integrations-apis).
  * * **Company Website:** Learn more about our mission at [agileday.com](https://www.agileday.com).
  * * **Support:** Need help? Contact our customer support team via the help center or [email us](mailto:help@agileday.com).
@@ -12006,6 +14399,86 @@ export class Api<
       }),
 
     /**
+ * @description Retrieve bank details for all employees (one record per employee), with optional timestamp filtering, sorting, and pagination. Intended for incremental sync / change feeds (e.g. payroll integrations detecting changed bank account numbers). Each item carries `employeeId` so the consumer can attribute the record. **Filtering by timestamps:** - Use `createdAfter`/`createdBefore` to filter by creation date - Use `updatedAfter`/`updatedBefore` to filter by last update date - All timestamps are ISO 8601 (e.g., 2024-01-15T10:30:00Z); `createdAfter`/`updatedAfter` are inclusive (on-or-after), `createdBefore`/`updatedBefore` are exclusive (strictly before) **Sorting:** `sortBy` (createdAt or updatedAt) and `sortDirection` (asc/desc, default desc). **Pagination:** `limit` (default 100, max 1000) and `offset`. Responses use the standard `data` + `pagination` envelope. Requires tenant-wide HR admin access.
+ *
+ * @tags HR:Bank Details
+ * @name GetAllBankDetails
+ * @summary List bank details across all employees
+ * @request GET:/v1/bank_details
+ * @secure
+ * @response `200` `{
+    data: (BankDetails)[],
+    pagination: PaginationInfo,
+
+}` Successful operation
+ * @response `400` `void` Bad request
+ * @response `403` `void` Forbidden - User does not have permission to access this endpoint
+ * @response `500` `void` Server error
+ */
+    getAllBankDetails: (
+      query?: {
+        /**
+         * Filter records created on or after this timestamp (ISO 8601 datetime format, e.g., 2024-01-15T10:30:00Z)
+         * @format date-time
+         */
+        createdAfter?: string;
+        /**
+         * Filter records created on or before this timestamp (ISO 8601 datetime format, e.g., 2024-01-15T10:30:00Z)
+         * @format date-time
+         */
+        createdBefore?: string;
+        /**
+         * Filter records updated on or after this timestamp (ISO 8601 datetime format, e.g., 2024-01-15T10:30:00Z)
+         * @format date-time
+         */
+        updatedAfter?: string;
+        /**
+         * Filter records updated on or before this timestamp (ISO 8601 datetime format, e.g., 2024-01-15T10:30:00Z)
+         * @format date-time
+         */
+        updatedBefore?: string;
+        /**
+         * Maximum number of items to return. If not specified, returns 100 results.
+         * @min 1
+         * @max 1000
+         * @default 100
+         */
+        limit?: number;
+        /**
+         * Number of items to skip (for pagination)
+         * @min 0
+         * @default 0
+         */
+        offset?: number;
+        /**
+         * Field to sort results by. Defaults to updatedAt.
+         * @default "updatedAt"
+         */
+        sortBy?: "createdAt" | "updatedAt";
+        /**
+         * Sort direction (ascending or descending)
+         * @default "desc"
+         */
+        sortDirection?: "asc" | "desc";
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<
+        {
+          data: BankDetails[];
+          pagination: PaginationInfo;
+        },
+        void
+      >({
+        path: `/v1/bank_details`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
      * No description
      *
      * @tags HR:Bank Details
@@ -12132,7 +14605,7 @@ export class Api<
       }),
 
     /**
-     * @description Update specific fields of an invoice by id
+     * @description Update specific fields of an invoice by id. Setting `status` to `CREATED` or `READY_FOR_EXPORT` requires a finalizable invoice: at least one line, every line with both an invoice product and a VAT rate, an `invoiceDate` after 2024-01-01, and `paymentTerm` between 0 and 365. Otherwise the request is rejected with 400.
      *
      * @tags Finance:Billing
      * @name PatchInvoiceById
@@ -12220,6 +14693,8 @@ export class Api<
         includeNames?: boolean;
         /** Whether to include prices */
         includePrices?: boolean;
+        /** Whether the invoice attachment is sent to the finance integration. Unlike other content fields, it remains editable on READY_FOR_EXPORT invoices and only locks once the invoice is EXPORTED or DELETED. */
+        sendAttachmentToIntegration?: boolean;
         /** Purchase order number */
         poNumber?: string | null;
       },
@@ -13344,6 +15819,179 @@ export class Api<
       }),
 
     /**
+     * @description Returns the CV templates visible to the caller, ordered by name. Archived templates are excluded.
+     *
+     * @tags Core Data:CV Templates
+     * @name ListCvTemplates
+     * @summary List CV templates
+     * @request GET:/v1/cv-template
+     * @secure
+     * @response `200` `(CvTemplate)[]` Templates listed successfully
+     * @response `403` `Error`
+     * @response `500` `Error`
+     */
+    listCvTemplates: (
+      query?: {
+        orientation?: string;
+        type?: string;
+        engine?: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<CvTemplate[], Error>({
+        path: `/v1/cv-template`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:CV Templates
+     * @name CreateCvTemplate
+     * @summary Create a CV template
+     * @request POST:/v1/cv-template
+     * @secure
+     * @response `201` `CvTemplate` Template created successfully
+     * @response `400` `Error`
+     * @response `403` `Error`
+     * @response `500` `Error`
+     */
+    createCvTemplate: (
+      data: CreateCvTemplateRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<CvTemplate, Error>({
+        path: `/v1/cv-template`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:CV Templates
+     * @name GetCvTemplate
+     * @summary Get a CV template
+     * @request GET:/v1/cv-template/{id}
+     * @secure
+     * @response `200` `CvTemplate` Template retrieved successfully
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    getCvTemplate: (id: string, params: RequestParams = {}) =>
+      this.request<CvTemplate, Error>({
+        path: `/v1/cv-template/${id}`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Partial update — omit a field to leave it unchanged. HTML in `header`, `footer` and `template` is sanitized on save.
+     *
+     * @tags Core Data:CV Templates
+     * @name UpdateCvTemplate
+     * @summary Update a CV template
+     * @request PATCH:/v1/cv-template/{id}
+     * @secure
+     * @response `200` `CvTemplate` Template updated successfully
+     * @response `400` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    updateCvTemplate: (
+      id: string,
+      data: UpdateCvTemplateRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<CvTemplate, Error>({
+        path: `/v1/cv-template/${id}`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Permanently deletes a template. Returns 409 when the template is still referenced by a CV.
+     *
+     * @tags Core Data:CV Templates
+     * @name DeleteCvTemplate
+     * @summary Delete a CV template
+     * @request DELETE:/v1/cv-template/{id}
+     * @secure
+     * @response `204` `void` Template deleted successfully
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `409` `Error`
+     * @response `500` `Error`
+     */
+    deleteCvTemplate: (id: string, params: RequestParams = {}) =>
+      this.request<void, Error>({
+        path: `/v1/cv-template/${id}`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * @description Soft-deletes a template (sets archivedAt and reverts it to DRAFT).
+     *
+     * @tags Core Data:CV Templates
+     * @name ArchiveCvTemplate
+     * @summary Archive a CV template
+     * @request POST:/v1/cv-template/{id}/archive
+     * @secure
+     * @response `200` `CvTemplate` Template archived successfully
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    archiveCvTemplate: (id: string, params: RequestParams = {}) =>
+      this.request<CvTemplate, Error>({
+        path: `/v1/cv-template/${id}/archive`,
+        method: "POST",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Reports whether any CV currently references the template. Used to warn before deleting.
+     *
+     * @tags Core Data:CV Templates
+     * @name GetCvTemplateUsage
+     * @summary Check whether a CV template is in use
+     * @request GET:/v1/cv-template/{id}/usage
+     * @secure
+     * @response `200` `CvTemplateUsage` Usage retrieved successfully
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    getCvTemplateUsage: (id: string, params: RequestParams = {}) =>
+      this.request<CvTemplateUsage, Error>({
+        path: `/v1/cv-template/${id}/usage`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
      * @description Retrieve a list of employees with optional filtering, sorting, and pagination. **Filtering by timestamps:** - Use `createdAfter`/`createdBefore` to filter by creation date - Use `updatedAfter`/`updatedBefore` to filter by last update date - All timestamps should be in ISO 8601 format (e.g., 2024-01-15T10:30:00Z) **Sorting:** - Use `sortBy` to specify the field to sort by (createdAt, updatedAt, firstName, lastName, or name) - Use `sortDirection` to specify ascending (asc) or descending (desc) order **Pagination:** - Use `limit` to specify maximum number of results (default: 100, max: 1000) - Use `offset` to skip a number of results for pagination
      *
      * @tags Users:Profile
@@ -13465,6 +16113,7 @@ export class Api<
      * @response `200` `EmployeeResponse` The updated employee
      * @response `400` `Error`
      * @response `404` `void` Returns empty object if invalid ID is provided and nothing is updated
+     * @response `409` `Error`
      * @response `500` `Error`
      */
     employeeIdPartialUpdate: (
@@ -13572,6 +16221,7 @@ export class Api<
      * @response `200` `EmployeeResponse` The updated employee
      * @response `400` `Error`
      * @response `404` `Error`
+     * @response `409` `Error`
      * @response `500` `Error`
      */
     employeeExternalIdPartialUpdate: (
@@ -13621,6 +16271,7 @@ export class Api<
      * @response `200` `EmployeeResponse` The updated employee
      * @response `400` `Error`
      * @response `404` `Error`
+     * @response `409` `Error`
      * @response `500` `Error`
      */
     employeeEmailPartialUpdate: (
@@ -13634,6 +16285,86 @@ export class Api<
         body: data,
         secure: true,
         type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+ * @description Retrieve employment details for all employees (one record per employee), with optional timestamp filtering, sorting, and pagination. Intended for incremental sync / change feeds (e.g. payroll integrations polling for changed employment data). Each item carries `employeeId` so the consumer can attribute the record. **Filtering by timestamps:** - Use `createdAfter`/`createdBefore` to filter by creation date - Use `updatedAfter`/`updatedBefore` to filter by last update date - All timestamps are ISO 8601 (e.g., 2024-01-15T10:30:00Z); `createdAfter`/`updatedAfter` are inclusive (on-or-after), `createdBefore`/`updatedBefore` are exclusive (strictly before) **Sorting:** `sortBy` (createdAt or updatedAt) and `sortDirection` (asc/desc, default desc). **Pagination:** `limit` (default 100, max 1000) and `offset`. Responses use the standard `data` + `pagination` envelope. Requires tenant-wide HR admin access.
+ *
+ * @tags HR:Employment Details
+ * @name GetAllEmploymentDetails
+ * @summary List employment details across all employees
+ * @request GET:/v1/employment_details
+ * @secure
+ * @response `200` `{
+    data: (EmploymentDetails)[],
+    pagination: PaginationInfo,
+
+}` Successful operation
+ * @response `400` `void` Bad request
+ * @response `403` `void` Forbidden - User does not have permission to access this endpoint
+ * @response `500` `void` Server error
+ */
+    getAllEmploymentDetails: (
+      query?: {
+        /**
+         * Filter records created on or after this timestamp (ISO 8601 datetime format, e.g., 2024-01-15T10:30:00Z)
+         * @format date-time
+         */
+        createdAfter?: string;
+        /**
+         * Filter records created on or before this timestamp (ISO 8601 datetime format, e.g., 2024-01-15T10:30:00Z)
+         * @format date-time
+         */
+        createdBefore?: string;
+        /**
+         * Filter records updated on or after this timestamp (ISO 8601 datetime format, e.g., 2024-01-15T10:30:00Z)
+         * @format date-time
+         */
+        updatedAfter?: string;
+        /**
+         * Filter records updated on or before this timestamp (ISO 8601 datetime format, e.g., 2024-01-15T10:30:00Z)
+         * @format date-time
+         */
+        updatedBefore?: string;
+        /**
+         * Maximum number of items to return. If not specified, returns 100 results.
+         * @min 1
+         * @max 1000
+         * @default 100
+         */
+        limit?: number;
+        /**
+         * Number of items to skip (for pagination)
+         * @min 0
+         * @default 0
+         */
+        offset?: number;
+        /**
+         * Field to sort results by. Defaults to updatedAt.
+         * @default "updatedAt"
+         */
+        sortBy?: "createdAt" | "updatedAt";
+        /**
+         * Sort direction (ascending or descending)
+         * @default "desc"
+         */
+        sortDirection?: "asc" | "desc";
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<
+        {
+          data: EmploymentDetails[];
+          pagination: PaginationInfo;
+        },
+        void
+      >({
+        path: `/v1/employment_details`,
+        method: "GET",
+        query: query,
+        secure: true,
         format: "json",
         ...params,
       }),
@@ -13684,6 +16415,86 @@ export class Api<
         body: data,
         secure: true,
         type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+ * @description Retrieve employment history rows for all employees, with optional timestamp filtering, sorting, and pagination. Intended for incremental sync / change feeds (e.g. payroll integrations polling for changed employment data). Each item carries `employeeId` so the consumer can attribute the record. Author display fields (`authorName`, `authorAvatar`) are omitted — they are a UI concern not needed for sync. **Filtering by timestamps:** - Use `createdAfter`/`createdBefore` to filter by creation date - Use `updatedAfter`/`updatedBefore` to filter by last update date - All timestamps are ISO 8601 (e.g., 2024-01-15T10:30:00Z); `createdAfter`/`updatedAfter` are inclusive (on-or-after), `createdBefore`/`updatedBefore` are exclusive (strictly before) **Sorting:** `sortBy` (createdAt or updatedAt) and `sortDirection` (asc/desc, default desc). **Pagination:** `limit` (default 100, max 1000) and `offset`. Responses use the standard `data` + `pagination` envelope. Requires tenant-wide HR admin access.
+ *
+ * @tags HR:Employment History
+ * @name GetAllEmploymentHistories
+ * @summary List employment history across all employees
+ * @request GET:/v1/employment_history
+ * @secure
+ * @response `200` `{
+    data: (Employment)[],
+    pagination: PaginationInfo,
+
+}` Successful operation
+ * @response `400` `void` Bad request - Invalid request format
+ * @response `403` `void` Forbidden - User does not have permission to access this endpoint
+ * @response `500` `void` Server error
+ */
+    getAllEmploymentHistories: (
+      query?: {
+        /**
+         * Filter records created on or after this timestamp (ISO 8601 datetime format, e.g., 2024-01-15T10:30:00Z)
+         * @format date-time
+         */
+        createdAfter?: string;
+        /**
+         * Filter records created on or before this timestamp (ISO 8601 datetime format, e.g., 2024-01-15T10:30:00Z)
+         * @format date-time
+         */
+        createdBefore?: string;
+        /**
+         * Filter records updated on or after this timestamp (ISO 8601 datetime format, e.g., 2024-01-15T10:30:00Z)
+         * @format date-time
+         */
+        updatedAfter?: string;
+        /**
+         * Filter records updated on or before this timestamp (ISO 8601 datetime format, e.g., 2024-01-15T10:30:00Z)
+         * @format date-time
+         */
+        updatedBefore?: string;
+        /**
+         * Maximum number of items to return. If not specified, returns 100 results.
+         * @min 1
+         * @max 1000
+         * @default 100
+         */
+        limit?: number;
+        /**
+         * Number of items to skip (for pagination)
+         * @min 0
+         * @default 0
+         */
+        offset?: number;
+        /**
+         * Field to sort results by. Defaults to updatedAt.
+         * @default "updatedAt"
+         */
+        sortBy?: "createdAt" | "updatedAt";
+        /**
+         * Sort direction (ascending or descending)
+         * @default "desc"
+         */
+        sortDirection?: "asc" | "desc";
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<
+        {
+          data: Employment[];
+          pagination: PaginationInfo;
+        },
+        void
+      >({
+        path: `/v1/employment_history`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
         ...params,
       }),
 
@@ -13747,6 +16558,7 @@ export class Api<
      * @response `200` `Employment` Successful operation
      * @response `400` `void` Bad request - Invalid request format
      * @response `403` `void` Forbidden - User does not have permission to access this endpoint
+     * @response `404` `void` Not found - Employment history does not exist
      * @response `500` `void` Server error
      */
     getEmploymentHistory: (
@@ -15744,6 +18556,459 @@ export class Api<
       }),
 
     /**
+     * @description Returns real-time HR key performance indicators including headcount, turnover rate, and average tenure. **Permissions:** - Requires HR reporting read access. - With limited access, you see only data for the organization units you manage.
+     *
+     * @tags HR:Reporting
+     * @name GetHrKpis
+     * @summary Get real-time HR KPI metrics
+     * @request GET:/v1/hr-reporting/kpis
+     * @secure
+     * @response `200` `HrKpis` HR KPI metrics retrieved successfully
+     * @response `400` `Error`
+     * @response `403` `ErrorResponse1` Forbidden - Insufficient permissions for HR reporting
+     * @response `500` `Error`
+     */
+    getHrKpis: (
+      query: {
+        /**
+         * Start date for the KPI period (inclusive)
+         * @format date
+         */
+        startDate: string;
+        /**
+         * End date for the KPI period (inclusive)
+         * @format date
+         */
+        endDate: string;
+        /**
+         * Filter by company id. Repeat the param for OR semantics
+         * (`?companyId=<uuid1>&companyId=<uuid2>`).
+         */
+        companyId?: string[];
+        /**
+         * Filter by business unit id. Repeat the param for OR semantics
+         * (`?businessUnitId=<uuid1>&businessUnitId=<uuid2>`).
+         */
+        businessUnitId?: string[];
+        /**
+         * Filter by team id. Repeat the param for OR semantics
+         * (`?teamId=<uuid1>&teamId=<uuid2>`).
+         */
+        teamId?: string[];
+        /** Filter by office name. Repeat the param for OR semantics. */
+        office?: string[];
+        /** Filter by address country. Repeat the param for OR semantics. */
+        country?: string[];
+        /** Filter by gender. Repeat the param for OR semantics. */
+        gender?: string[];
+        /** Filter by HR position title. Repeat the param for OR semantics. */
+        position?: string[];
+        /** Filter by employment type. Repeat the param for OR semantics. */
+        employmentType?: string[];
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<HrKpis, Error | ErrorResponse1>({
+        path: `/v1/hr-reporting/kpis`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Returns trend data for the specified metric type and time range. Most metrics are computed in real-time; salary data uses a TTL-based cache for cross-database aggregation. **Metric types:** turnover, headcount, absence, tenure, salary, first_year_attrition, employment_type **Salary metric semantics:** each point is a snapshot at the period end (FTE, job grade and position resolved to that date), not an average over the period. Matches the EU Pay Transparency snapshot semantics used elsewhere in this API. **Permissions:** - Requires HR reporting read access. - The `salary` metric additionally requires HR reporting salary access.
+     *
+     * @tags HR:Reporting
+     * @name GetHrTrend
+     * @summary Get trend data for a specific HR metric
+     * @request GET:/v1/hr-reporting/trends/{metricType}
+     * @secure
+     * @response `200` `(TrendPoint)[]` Trend data retrieved successfully
+     * @response `400` `Error`
+     * @response `403` `ErrorResponse1` Forbidden - Insufficient permissions
+     * @response `500` `Error`
+     */
+    getHrTrend: (
+      metricType:
+        | "turnover"
+        | "headcount"
+        | "tenure"
+        | "salary"
+        | "first_year_attrition"
+        | "employment_type",
+      query: {
+        /**
+         * Start date for the trend period (inclusive)
+         * @format date
+         */
+        startDate: string;
+        /**
+         * End date for the trend period (inclusive)
+         * @format date
+         */
+        endDate: string;
+        /**
+         * Aggregation period granularity
+         * @default "month"
+         */
+        periodType?: "month" | "quarter";
+        /**
+         * Filter by company id. Repeat the param for OR semantics
+         * (`?companyId=<uuid1>&companyId=<uuid2>`).
+         */
+        companyId?: string[];
+        /**
+         * Filter by business unit id. Repeat the param for OR semantics
+         * (`?businessUnitId=<uuid1>&businessUnitId=<uuid2>`).
+         */
+        businessUnitId?: string[];
+        /**
+         * Filter by team id. Repeat the param for OR semantics
+         * (`?teamId=<uuid1>&teamId=<uuid2>`).
+         */
+        teamId?: string[];
+        /** Filter by office name. Repeat the param for OR semantics. */
+        office?: string[];
+        /** Filter by address country. Repeat the param for OR semantics. */
+        country?: string[];
+        /** Filter by gender. Repeat the param for OR semantics. */
+        gender?: string[];
+        /** Filter by HR position title. Repeat the param for OR semantics. */
+        position?: string[];
+        /** Filter by employment type. Repeat the param for OR semantics. */
+        employmentType?: string[];
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<TrendPoint[], Error | ErrorResponse1>({
+        path: `/v1/hr-reporting/trends/${metricType}`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Returns average salary comparison across genders, with each gender's average expressed as a percentage relative to the highest-paid gender. Includes an improvement metric vs an equal-length previous period. **Time semantics:** salary averages are a snapshot as of `endDate`. The improvement value compares to a snapshot at `endDate - (endDate - startDate)`. When `startDate`/`endDate` are omitted, the snapshot is taken at "now" and the comparison falls back to the first day of the previous calendar month. **Permissions:** - Requires HR reporting read access. - Additionally requires HR reporting salary access.
+     *
+     * @tags HR:Reporting
+     * @name GetHrSalaryEquality
+     * @summary Get salary equality metrics by gender
+     * @request GET:/v1/hr-reporting/salary-equality
+     * @secure
+     * @response `200` `SalaryEquality` Salary equality metrics retrieved successfully
+     * @response `400` `Error`
+     * @response `403` `ErrorResponse1` Forbidden - Insufficient permissions
+     * @response `500` `Error`
+     */
+    getHrSalaryEquality: (
+      query?: {
+        /**
+         * Start of the comparison window (inclusive). Used together with
+         * `endDate` to define the previous-period anchor for the improvement
+         * metric. Omit to fall back to "first day of previous calendar month".
+         * @format date
+         */
+        startDate?: string;
+        /**
+         * Snapshot date for the salary averages (inclusive). Omit to use
+         * "now".
+         * @format date
+         */
+        endDate?: string;
+        /**
+         * Filter by company id. Repeat the param for OR semantics
+         * (`?companyId=<uuid1>&companyId=<uuid2>`).
+         */
+        companyId?: string[];
+        /**
+         * Filter by business unit id. Repeat the param for OR semantics
+         * (`?businessUnitId=<uuid1>&businessUnitId=<uuid2>`).
+         */
+        businessUnitId?: string[];
+        /**
+         * Filter by team id. Repeat the param for OR semantics
+         * (`?teamId=<uuid1>&teamId=<uuid2>`).
+         */
+        teamId?: string[];
+        /** Filter by office name. Repeat the param for OR semantics. */
+        office?: string[];
+        /** Filter by address country. Repeat the param for OR semantics. */
+        country?: string[];
+        /** Filter by gender. Repeat the param for OR semantics. */
+        gender?: string[];
+        /** Filter by HR position title. Repeat the param for OR semantics. */
+        position?: string[];
+        /** Filter by employment type. Repeat the param for OR semantics. */
+        employmentType?: string[];
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<SalaryEquality, Error | ErrorResponse1>({
+        path: `/v1/hr-reporting/salary-equality`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Returns gender pay gap metrics as required by EU Directive 2023/970. Includes mean/median gender pay gap, pay quartile bands, and per-category (position) pay gap analysis with 5% threshold flagging. **Permissions:** - Requires HR reporting read access. - Additionally requires HR reporting salary access.
+     *
+     * @tags HR:Reporting
+     * @name GetHrPayTransparency
+     * @summary Get EU Pay Transparency Directive metrics
+     * @request GET:/v1/hr-reporting/pay-transparency
+     * @secure
+     * @response `200` `PayTransparencyReport` Pay transparency metrics retrieved successfully
+     * @response `400` `Error`
+     * @response `403` `ErrorResponse1` Forbidden - Insufficient permissions
+     * @response `500` `Error`
+     */
+    getHrPayTransparency: (
+      query: {
+        /**
+         * Start date of the reporting period (inclusive). Used for metadata and to
+         * scope filtering; the pay gap metrics themselves are a snapshot as of endDate.
+         * @format date
+         */
+        startDate: string;
+        /**
+         * End date of the reporting period (inclusive). Used as the snapshot
+         * date: salary, gender, position and worker category counts reflect
+         * the state of employees whose salary rows were active on this date.
+         * @format date
+         */
+        endDate: string;
+        /**
+         * Filter by company id. Repeat the param for OR semantics
+         * (`?companyId=<uuid1>&companyId=<uuid2>`).
+         */
+        companyId?: string[];
+        /**
+         * Filter by business unit id. Repeat the param for OR semantics
+         * (`?businessUnitId=<uuid1>&businessUnitId=<uuid2>`).
+         */
+        businessUnitId?: string[];
+        /**
+         * Filter by team id. Repeat the param for OR semantics
+         * (`?teamId=<uuid1>&teamId=<uuid2>`).
+         */
+        teamId?: string[];
+        /** Filter by office name. Repeat the param for OR semantics. */
+        office?: string[];
+        /** Filter by address country. Repeat the param for OR semantics. */
+        country?: string[];
+        /** Filter by HR position title. Repeat the param for OR semantics. */
+        position?: string[];
+        /** Filter by employment type. Repeat the param for OR semantics. */
+        employmentType?: string[];
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<PayTransparencyReport, Error | ErrorResponse1>({
+        path: `/v1/hr-reporting/pay-transparency`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Returns org-wide mean/median gender pay gap across the current year plus the past 4 reference years (EU Directive 2023/970 Art 9(9) retention window). Past years are served from stored snapshots when available; years with no salary data are omitted. Points are ordered ascending by year. **Permissions:** - Requires HR reporting read access. - Additionally requires HR reporting salary access.
+     *
+     * @tags HR:Reporting
+     * @name GetHrPayTransparencyTrend
+     * @summary Get multi-year pay transparency trend
+     * @request GET:/v1/hr-reporting/pay-transparency/trend
+     * @secure
+     * @response `200` `PayTransparencyTrend` Trend retrieved successfully
+     * @response `403` `ErrorResponse1` Forbidden - Insufficient permissions
+     * @response `500` `Error`
+     */
+    getHrPayTransparencyTrend: (params: RequestParams = {}) =>
+      this.request<PayTransparencyTrend, ErrorResponse1 | Error>({
+        path: `/v1/hr-reporting/pay-transparency/trend`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Returns average base salary and average total compensation per position title. Used for salary-by-position pie/donut charts. **Time semantics:** averages are a snapshot as of `endDate`. When omitted, the snapshot is taken at "now". `startDate` is accepted for filter-bar symmetry but is currently unused by the metric itself (kept for forward compatibility). **Permissions:** - Requires HR reporting read access. - Additionally requires HR reporting salary access.
+     *
+     * @tags HR:Reporting
+     * @name GetHrSalaryByTitle
+     * @summary Get salary distribution by position title
+     * @request GET:/v1/hr-reporting/salary-by-title
+     * @secure
+     * @response `200` `SalaryByTitle` Salary by title data retrieved successfully
+     * @response `400` `Error`
+     * @response `403` `ErrorResponse1` Forbidden - Insufficient permissions
+     * @response `500` `Error`
+     */
+    getHrSalaryByTitle: (
+      query?: {
+        /**
+         * Start of the reporting window (inclusive). Currently unused by the
+         * response; carried for filter-bar symmetry.
+         * @format date
+         */
+        startDate?: string;
+        /**
+         * Snapshot date for the salary averages (inclusive). Omit to use "now".
+         * @format date
+         */
+        endDate?: string;
+        /**
+         * Filter by company id. Repeat the param for OR semantics
+         * (`?companyId=<uuid1>&companyId=<uuid2>`).
+         */
+        companyId?: string[];
+        /**
+         * Filter by business unit id. Repeat the param for OR semantics
+         * (`?businessUnitId=<uuid1>&businessUnitId=<uuid2>`).
+         */
+        businessUnitId?: string[];
+        /**
+         * Filter by team id. Repeat the param for OR semantics
+         * (`?teamId=<uuid1>&teamId=<uuid2>`).
+         */
+        teamId?: string[];
+        /** Filter by office name. Repeat the param for OR semantics. */
+        office?: string[];
+        /** Filter by address country. Repeat the param for OR semantics. */
+        country?: string[];
+        /** Filter by gender. Repeat the param for OR semantics. */
+        gender?: string[];
+        /** Filter by HR position title. Repeat the param for OR semantics. */
+        position?: string[];
+        /** Filter by employment type. Repeat the param for OR semantics. */
+        employmentType?: string[];
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<SalaryByTitle, Error | ErrorResponse1>({
+        path: `/v1/hr-reporting/salary-by-title`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Returns average base salary and average total compensation per age bracket. Age brackets: Under 25, 25-34, 35-44, 45-54, 55+. Employees without date of birth are excluded. **Time semantics:** averages are a snapshot as of `endDate`, and each employee's age is computed as of that same date. When omitted, the snapshot is taken at "now". `startDate` is accepted for filter-bar symmetry but is currently unused by the metric itself. **Permissions:** - Requires HR reporting read access. - Additionally requires HR reporting salary access.
+     *
+     * @tags HR:Reporting
+     * @name GetHrSalaryByAge
+     * @summary Get salary distribution by age bracket
+     * @request GET:/v1/hr-reporting/salary-by-age
+     * @secure
+     * @response `200` `SalaryByAge` Salary by age data retrieved successfully
+     * @response `400` `Error`
+     * @response `403` `ErrorResponse1` Forbidden - Insufficient permissions
+     * @response `500` `Error`
+     */
+    getHrSalaryByAge: (
+      query?: {
+        /**
+         * Start of the reporting window (inclusive). Currently unused by the
+         * response; carried for filter-bar symmetry.
+         * @format date
+         */
+        startDate?: string;
+        /**
+         * Snapshot date for the salary averages and employee age (inclusive).
+         * Omit to use "now".
+         * @format date
+         */
+        endDate?: string;
+        /**
+         * Filter by company id. Repeat the param for OR semantics
+         * (`?companyId=<uuid1>&companyId=<uuid2>`).
+         */
+        companyId?: string[];
+        /**
+         * Filter by business unit id. Repeat the param for OR semantics
+         * (`?businessUnitId=<uuid1>&businessUnitId=<uuid2>`).
+         */
+        businessUnitId?: string[];
+        /**
+         * Filter by team id. Repeat the param for OR semantics
+         * (`?teamId=<uuid1>&teamId=<uuid2>`).
+         */
+        teamId?: string[];
+        /** Filter by office name. Repeat the param for OR semantics. */
+        office?: string[];
+        /** Filter by address country. Repeat the param for OR semantics. */
+        country?: string[];
+        /** Filter by gender. Repeat the param for OR semantics. */
+        gender?: string[];
+        /** Filter by HR position title. Repeat the param for OR semantics. */
+        position?: string[];
+        /** Filter by employment type. Repeat the param for OR semantics. */
+        employmentType?: string[];
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<SalaryByAge, Error | ErrorResponse1>({
+        path: `/v1/hr-reporting/salary-by-age`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Returns distinct values for each filter dimension visible to the current user's scope. Used to populate filter dropdowns in the UI. **Permissions:** - Requires HR reporting read access.
+     *
+     * @tags HR:Reporting
+     * @name GetHrFilterOptions
+     * @summary Get available filter option values for HR reporting
+     * @request GET:/v1/hr-reporting/filter-options
+     * @secure
+     * @response `200` `HrFilterOptions` Filter options retrieved successfully
+     * @response `403` `ErrorResponse1` Forbidden - Insufficient permissions
+     * @response `500` `Error`
+     */
+    getHrFilterOptions: (
+      query?: {
+        /**
+         * Filter by company id. Repeat the param for OR semantics
+         * (`?companyId=<uuid1>&companyId=<uuid2>`).
+         */
+        companyId?: string[];
+        /**
+         * Filter by business unit id. Repeat the param for OR semantics
+         * (`?businessUnitId=<uuid1>&businessUnitId=<uuid2>`).
+         */
+        businessUnitId?: string[];
+        /**
+         * Filter by team id. Repeat the param for OR semantics
+         * (`?teamId=<uuid1>&teamId=<uuid2>`).
+         */
+        teamId?: string[];
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<HrFilterOptions, ErrorResponse1 | Error>({
+        path: `/v1/hr-reporting/filter-options`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
      * No description
      *
      * @tags HR:Admin
@@ -16305,6 +19570,126 @@ export class Api<
       }),
 
     /**
+     * @description Returns all job grades for the tenant, ordered by `level` ascending (NULLS LAST), then by `name`. Includes both active and disabled grades.
+     *
+     * @tags HR:JobGrade
+     * @name GetJobGrades
+     * @summary List all job grades
+     * @request GET:/v1/job_grade
+     * @secure
+     * @response `200` `(JobGrade)[]` List of job grades
+     * @response `403` `void` Forbidden - User does not have salary data access
+     * @response `500` `void` Server error
+     */
+    getJobGrades: (params: RequestParams = {}) =>
+      this.request<JobGrade[], void>({
+        path: `/v1/job_grade`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Creates a new job grade. The name must be unique across all grades in the tenant.
+     *
+     * @tags HR:JobGrade
+     * @name CreateJobGrade
+     * @summary Create a job grade
+     * @request POST:/v1/job_grade
+     * @secure
+     * @response `201` `JobGrade` Job grade created
+     * @response `400` `JobGradeErrorResponse` Bad request - Invalid input or validation failed
+     * @response `403` `void` Forbidden - User does not have HR admin permissions
+     * @response `409` `JobGradeErrorResponse` Conflict - A job grade with this name or external ID already exists
+     * @response `500` `void` Server error
+     */
+    createJobGrade: (data: JobGradeCreateRequest, params: RequestParams = {}) =>
+      this.request<JobGrade, JobGradeErrorResponse | void>({
+        path: `/v1/job_grade`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Returns a single job grade by ID.
+     *
+     * @tags HR:JobGrade
+     * @name GetJobGrade
+     * @summary Get a job grade
+     * @request GET:/v1/job_grade/{job_grade_id}
+     * @secure
+     * @response `200` `JobGrade` Job grade found
+     * @response `403` `void` Forbidden - User does not have salary data access
+     * @response `404` `void` Job grade not found
+     * @response `500` `void` Server error
+     */
+    getJobGrade: (jobGradeId: string, params: RequestParams = {}) =>
+      this.request<JobGrade, void>({
+        path: `/v1/job_grade/${jobGradeId}`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Updates an existing job grade. Only provided fields are updated. The name must remain unique across all grades in the tenant.
+     *
+     * @tags HR:JobGrade
+     * @name UpdateJobGrade
+     * @summary Update a job grade
+     * @request PATCH:/v1/job_grade/{job_grade_id}
+     * @secure
+     * @response `200` `JobGrade` Job grade updated
+     * @response `400` `JobGradeErrorResponse` Bad request - Invalid input or validation failed
+     * @response `403` `void` Forbidden - User does not have HR admin permissions
+     * @response `404` `void` Job grade not found
+     * @response `409` `JobGradeErrorResponse` Conflict - A job grade with this name or external ID already exists
+     * @response `500` `void` Server error
+     */
+    updateJobGrade: (
+      jobGradeId: string,
+      data: JobGradeUpdateRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<JobGrade, JobGradeErrorResponse | void>({
+        path: `/v1/job_grade/${jobGradeId}`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Deletes a job grade. Fails if any employment record references this grade. Consider disabling the grade instead if it is still in use.
+     *
+     * @tags HR:JobGrade
+     * @name DeleteJobGrade
+     * @summary Delete a job grade
+     * @request DELETE:/v1/job_grade/{job_grade_id}
+     * @secure
+     * @response `204` `void` Job grade deleted
+     * @response `403` `void` Forbidden - User does not have HR admin permissions
+     * @response `404` `void` Job grade not found
+     * @response `409` `JobGradeErrorResponse` Conflict - Job grade is in use by employment records and cannot be deleted
+     * @response `500` `void` Server error
+     */
+    deleteJobGrade: (jobGradeId: string, params: RequestParams = {}) =>
+      this.request<void, void | JobGradeErrorResponse>({
+        path: `/v1/job_grade/${jobGradeId}`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
  * @description Returns a paginated list of all managerial positions. Supports sorting, ordering, and filtering via query parameters.
  *
  * @tags Core Data:Managerial Positions
@@ -16664,6 +20049,182 @@ export class Api<
       }),
 
     /**
+     * @description Returns offerings with shared `limit` / `offset` pagination and `sortBy` / `sortDirection` sorting. Sortable by `name`, `createdAt`, or `updatedAt`. Filterable via the `filter` query parameter.
+     *
+     * @tags Core Data:Offering
+     * @name GetOfferings
+     * @summary List offerings
+     * @request GET:/v1/offering
+     * @secure
+     * @response `200` `OfferingListResponseV2` Paginated list of offerings
+     * @response `400` `OfferingErrorResponseV2` Bad request — invalid filter expression
+     * @response `403` `void` Forbidden — caller lacks offering:full_read
+     * @response `500` `void` Server error
+     */
+    getOfferings: (
+      query?: {
+        /**
+         * Maximum number of items to return. If not specified, returns 100 results.
+         * @min 1
+         * @max 1000
+         * @default 100
+         */
+        limit?: number;
+        /**
+         * Number of items to skip (for pagination)
+         * @min 0
+         * @default 0
+         */
+        offset?: number;
+        /**
+         * Field to sort results by
+         * @default "createdAt"
+         */
+        sortBy?: "createdAt" | "updatedAt" | "name";
+        /**
+         * Sort direction (ascending or descending)
+         * @default "desc"
+         */
+        sortDirection?: "asc" | "desc";
+        /**
+         * Advanced filter expression, provided as a JSON string.
+         *
+         * Supported filter fields:
+         * - id, organizationUnitId (UUID fields)
+         * - name (string field)
+         * - searchText (case-insensitive substring match on name)
+         * - createdAt, updatedAt (timestamp fields)
+         *
+         * Supported operators:
+         * - in: filter by multiple IDs, e.g. {"id":{"in":["uuid1","uuid2"]}}
+         * - equals, not_equals: exact match
+         * - contains, not_contains: substring match, e.g. {"name":{"contains":"cloud"}}
+         * - starts_with, ends_with: prefix/suffix match
+         * - is_empty, is_not_empty: null checks, e.g. {"organizationUnitId":{"is_empty":true}}
+         * - greater_than, less_than, greater_than_equal, less_than_equal: for timestamps
+         * - between: range filter, e.g. {"createdAt":{"between":["2026-01-01","2026-12-31"]}}
+         *
+         * Logical operators:
+         * - and: combine conditions, e.g. {"and":[{"name":{"contains":"cloud"}},{"organizationUnitId":{"is_not_empty":true}}]}
+         * - or: alternative conditions
+         * @example "{"searchText":{"contains":"cloud"}}"
+         */
+        filter?: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<OfferingListResponseV2, OfferingErrorResponseV2 | void>({
+        path: `/v1/offering`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Creates a new offering. `name` is required.
+     *
+     * @tags Core Data:Offering
+     * @name CreateOffering
+     * @summary Create an offering
+     * @request POST:/v1/offering
+     * @secure
+     * @response `201` `OfferingV2` Offering created
+     * @response `400` `OfferingErrorResponseV2` Bad request — invalid input
+     * @response `403` `void` Forbidden — caller lacks offering:full_write
+     * @response `409` `OfferingErrorResponseV2` Conflict — an offering with conflicting data already exists
+     * @response `500` `void` Server error
+     */
+    createOffering: (
+      data: OfferingCreateRequestV2,
+      params: RequestParams = {},
+    ) =>
+      this.request<OfferingV2, OfferingErrorResponseV2 | void>({
+        path: `/v1/offering`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:Offering
+     * @name GetOffering
+     * @summary Get an offering
+     * @request GET:/v1/offering/{offering_id}
+     * @secure
+     * @response `200` `OfferingV2` Offering found
+     * @response `403` `void` Forbidden — caller lacks offering:full_read
+     * @response `404` `void` Offering not found
+     * @response `500` `void` Server error
+     */
+    getOffering: (offeringId: string, params: RequestParams = {}) =>
+      this.request<OfferingV2, void>({
+        path: `/v1/offering/${offeringId}`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Updates an offering. Only provided fields are updated. Set `description` or `organizationUnitId` to `null` to clear them; omit them to leave them unchanged.
+     *
+     * @tags Core Data:Offering
+     * @name UpdateOffering
+     * @summary Update an offering
+     * @request PATCH:/v1/offering/{offering_id}
+     * @secure
+     * @response `200` `OfferingV2` Offering updated
+     * @response `400` `OfferingErrorResponseV2` Bad request — invalid input
+     * @response `403` `void` Forbidden — caller lacks offering:full_write
+     * @response `404` `void` Offering not found
+     * @response `409` `OfferingErrorResponseV2` Conflict — an offering with conflicting data already exists
+     * @response `500` `void` Server error
+     */
+    updateOffering: (
+      offeringId: string,
+      data: OfferingUpdateRequestV2,
+      params: RequestParams = {},
+    ) =>
+      this.request<OfferingV2, OfferingErrorResponseV2 | void>({
+        path: `/v1/offering/${offeringId}`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Deletes an offering. Fails with `409 Conflict` when any employee, project, or lead still references the offering — clear or reassign those references first.
+     *
+     * @tags Core Data:Offering
+     * @name DeleteOffering
+     * @summary Delete an offering
+     * @request DELETE:/v1/offering/{offering_id}
+     * @secure
+     * @response `204` `void` Offering deleted
+     * @response `403` `void` Forbidden — caller lacks offering:full_write
+     * @response `404` `void` Offering not found
+     * @response `409` `OfferingErrorResponseV2` Conflict — offering is referenced and cannot be deleted
+     * @response `500` `void` Server error
+     */
+    deleteOffering: (offeringId: string, params: RequestParams = {}) =>
+      this.request<void, void | OfferingErrorResponseV2>({
+        path: `/v1/offering/${offeringId}`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
      * @description **DEPRECATED**: This endpoint is deprecated and will be removed on or after 2026-08-30. Use `GET /v2/opening` instead, which supports pagination, filtering, and sorting.
      *
      * @tags Projects:Openings
@@ -16805,7 +20366,7 @@ export class Api<
       }),
 
     /**
-     * No description
+     * @description Creates a new price for the opening in the given currency, optionally starting from a given date. Returns 404 if the opening does not exist or is not visible to the caller.
      *
      * @tags Pricing:Opening Prices
      * @name CreateOpeningPrice
@@ -16815,6 +20376,7 @@ export class Api<
      * @response `200` `PriceListItemPriceWithCurrency` OK
      * @response `400` `Error`
      * @response `403` `Error`
+     * @response `404` `Error`
      * @response `409` `Error`
      * @response `500` `Error`
      */
@@ -19465,6 +23027,86 @@ export class Api<
       }),
 
     /**
+ * @description Retrieve salary records for all employees, with optional timestamp filtering, sorting, and pagination. Intended for incremental sync / change feeds (e.g. payroll integrations polling for changed salaries). Each item carries `employeeId` so the consumer can attribute the record. Author display fields (`authorName`, `authorAvatar`) are omitted — they are a UI concern not needed for sync. **Filtering by timestamps:** - Use `createdAfter`/`createdBefore` to filter by creation date - Use `updatedAfter`/`updatedBefore` to filter by last update date - All timestamps are ISO 8601 (e.g., 2024-01-15T10:30:00Z); `createdAfter`/`updatedAfter` are inclusive (on-or-after), `createdBefore`/`updatedBefore` are exclusive (strictly before) **Sorting:** `sortBy` (createdAt or updatedAt) and `sortDirection` (asc/desc, default desc). **Pagination:** `limit` (default 100, max 1000) and `offset`. Responses use the standard `data` + `pagination` envelope. Requires tenant-wide HR admin access *and* salary data access.
+ *
+ * @tags HR:Salary
+ * @name GetSalaries
+ * @summary List salaries across all employees
+ * @request GET:/v1/salary
+ * @secure
+ * @response `200` `{
+    data: (EmployeeSalary)[],
+    pagination: PaginationInfo,
+
+}` Successful operation
+ * @response `400` `void` Bad request - Invalid request format
+ * @response `403` `void` Forbidden - User does not have permission to access this endpoint
+ * @response `500` `void` Server error
+ */
+    getSalaries: (
+      query?: {
+        /**
+         * Filter records created on or after this timestamp (ISO 8601 datetime format, e.g., 2024-01-15T10:30:00Z)
+         * @format date-time
+         */
+        createdAfter?: string;
+        /**
+         * Filter records created on or before this timestamp (ISO 8601 datetime format, e.g., 2024-01-15T10:30:00Z)
+         * @format date-time
+         */
+        createdBefore?: string;
+        /**
+         * Filter records updated on or after this timestamp (ISO 8601 datetime format, e.g., 2024-01-15T10:30:00Z)
+         * @format date-time
+         */
+        updatedAfter?: string;
+        /**
+         * Filter records updated on or before this timestamp (ISO 8601 datetime format, e.g., 2024-01-15T10:30:00Z)
+         * @format date-time
+         */
+        updatedBefore?: string;
+        /**
+         * Maximum number of items to return. If not specified, returns 100 results.
+         * @min 1
+         * @max 1000
+         * @default 100
+         */
+        limit?: number;
+        /**
+         * Number of items to skip (for pagination)
+         * @min 0
+         * @default 0
+         */
+        offset?: number;
+        /**
+         * Field to sort results by. Defaults to updatedAt.
+         * @default "updatedAt"
+         */
+        sortBy?: "createdAt" | "updatedAt";
+        /**
+         * Sort direction (ascending or descending)
+         * @default "desc"
+         */
+        sortDirection?: "asc" | "desc";
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<
+        {
+          data: EmployeeSalary[];
+          pagination: PaginationInfo;
+        },
+        void
+      >({
+        path: `/v1/salary`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
      * No description
      *
      * @tags HR:Salary
@@ -19588,6 +23230,129 @@ export class Api<
     ) =>
       this.request<void, void>({
         path: `/v1/employee/id/${employeeId}/salary/${salaryId}`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * @description Returns all salary types for the tenant, ordered alphabetically by name. Includes both active and disabled salary types.
+     *
+     * @tags HR:SalaryType
+     * @name GetSalaryTypes
+     * @summary List all salary types
+     * @request GET:/v1/salary_type
+     * @secure
+     * @response `200` `(SalaryType)[]` List of salary types
+     * @response `403` `void` Forbidden - User does not have salary data access
+     * @response `500` `void` Server error
+     */
+    getSalaryTypes: (params: RequestParams = {}) =>
+      this.request<SalaryType[], void>({
+        path: `/v1/salary_type`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Creates a new salary type. The name must be unique across all salary types in the tenant.
+     *
+     * @tags HR:SalaryType
+     * @name CreateSalaryType
+     * @summary Create a salary type
+     * @request POST:/v1/salary_type
+     * @secure
+     * @response `201` `SalaryType` Salary type created
+     * @response `400` `SalaryTypeErrorResponse` Bad request - Invalid input or validation failed
+     * @response `403` `void` Forbidden - User does not have HR admin permissions
+     * @response `409` `SalaryTypeErrorResponse` Conflict - A salary type with this name or external ID already exists
+     * @response `500` `void` Server error
+     */
+    createSalaryType: (
+      data: SalaryTypeCreateRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<SalaryType, SalaryTypeErrorResponse | void>({
+        path: `/v1/salary_type`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Returns a single salary type by ID.
+     *
+     * @tags HR:SalaryType
+     * @name GetSalaryType
+     * @summary Get a salary type
+     * @request GET:/v1/salary_type/{salary_type_id}
+     * @secure
+     * @response `200` `SalaryType` Salary type found
+     * @response `403` `void` Forbidden - User does not have salary data access
+     * @response `404` `void` Salary type not found
+     * @response `500` `void` Server error
+     */
+    getSalaryType: (salaryTypeId: string, params: RequestParams = {}) =>
+      this.request<SalaryType, void>({
+        path: `/v1/salary_type/${salaryTypeId}`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Updates an existing salary type. Only provided fields are updated. The name must remain unique across all salary types in the tenant.
+     *
+     * @tags HR:SalaryType
+     * @name UpdateSalaryType
+     * @summary Update a salary type
+     * @request PATCH:/v1/salary_type/{salary_type_id}
+     * @secure
+     * @response `200` `SalaryType` Salary type updated
+     * @response `400` `SalaryTypeErrorResponse` Bad request - Invalid input or validation failed
+     * @response `403` `void` Forbidden - User does not have HR admin permissions
+     * @response `404` `void` Salary type not found
+     * @response `409` `SalaryTypeErrorResponse` Conflict - A salary type with this name or external ID already exists
+     * @response `500` `void` Server error
+     */
+    updateSalaryType: (
+      salaryTypeId: string,
+      data: SalaryTypeUpdateRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<SalaryType, SalaryTypeErrorResponse | void>({
+        path: `/v1/salary_type/${salaryTypeId}`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Deletes a salary type. Fails if any salary records reference this type. Consider disabling the salary type instead if it is still in use.
+     *
+     * @tags HR:SalaryType
+     * @name DeleteSalaryType
+     * @summary Delete a salary type
+     * @request DELETE:/v1/salary_type/{salary_type_id}
+     * @secure
+     * @response `204` `void` Salary type deleted
+     * @response `403` `void` Forbidden - User does not have HR admin permissions
+     * @response `404` `void` Salary type not found
+     * @response `409` `SalaryTypeErrorResponse` Conflict - Salary type is in use by salary records and cannot be deleted
+     * @response `500` `void` Server error
+     */
+    deleteSalaryType: (salaryTypeId: string, params: RequestParams = {}) =>
+      this.request<void, void | SalaryTypeErrorResponse>({
+        path: `/v1/salary_type/${salaryTypeId}`,
         method: "DELETE",
         secure: true,
         ...params,
@@ -19840,7 +23605,7 @@ export class Api<
       }),
 
     /**
-     * @description Partially update an invoice other item. Only the provided fields will be updated; omitted fields stay unchanged.
+     * @description Partially update an invoice other item. Only the provided fields will be updated; omitted fields stay unchanged. Assigning a `vatRateId` that is disabled (soft-retired) is rejected with 400, unless that rate is already assigned to the row (an existing rate is grandfathered). An unknown `vatRateId` likewise returns 400.
      *
      * @tags Finance:Scheduled Fees
      * @name PatchInvoiceOtherItemById
@@ -20147,7 +23912,7 @@ export class Api<
      * @secure
      * @response `200` `SeniorityListResponse` Paginated list of seniorities
      * @response `400` `SeniorityErrorResponse` Bad request — invalid pagination parameters
-     * @response `403` `void` Forbidden — caller lacks seniority:full_read
+     * @response `403` `void` Forbidden — you do not have permission to read seniorities
      * @response `500` `void` Server error
      */
     getSeniorities: (
@@ -20187,7 +23952,7 @@ export class Api<
      * @secure
      * @response `201` `Seniority` Seniority created
      * @response `400` `SeniorityErrorResponse` Bad request — invalid input
-     * @response `403` `void` Forbidden — caller lacks seniority:full_write
+     * @response `403` `void` Forbidden — you do not have permission to manage seniorities
      * @response `409` `SeniorityErrorResponse` Conflict — `level` already taken
      * @response `500` `void` Server error
      */
@@ -20214,7 +23979,7 @@ export class Api<
      * @request GET:/v1/seniority/{seniority_id}
      * @secure
      * @response `200` `Seniority` Seniority found
-     * @response `403` `void` Forbidden — caller lacks seniority:full_read
+     * @response `403` `void` Forbidden — you do not have permission to read seniorities
      * @response `404` `void` Seniority not found
      * @response `500` `void` Server error
      */
@@ -20237,7 +24002,7 @@ export class Api<
      * @secure
      * @response `200` `Seniority` Seniority updated
      * @response `400` `SeniorityErrorResponse` Bad request — invalid input
-     * @response `403` `void` Forbidden — caller lacks seniority:full_write
+     * @response `403` `void` Forbidden — you do not have permission to manage seniorities
      * @response `404` `void` Seniority not found
      * @response `409` `SeniorityErrorResponse` Conflict — `level` already taken
      * @response `500` `void` Server error
@@ -20266,7 +24031,7 @@ export class Api<
      * @request DELETE:/v1/seniority/{seniority_id}
      * @secure
      * @response `204` `void` Seniority deleted
-     * @response `403` `void` Forbidden — caller lacks seniority:full_write
+     * @response `403` `void` Forbidden — you do not have permission to manage seniorities
      * @response `404` `void` Seniority not found
      * @response `409` `SeniorityErrorResponse` Conflict — seniority is referenced and cannot be deleted
      * @response `500` `void` Server error
@@ -22725,6 +26490,153 @@ export class Api<
       }),
 
     /**
+ * No description
+ *
+ * @tags Users:Vacation balance
+ * @name ListVacationBalances
+ * @summary List employees with their vacation balance for HR Settings management
+ * @request POST:/v1/vacation-balances
+ * @secure
+ * @response `200` `{
+    data: (VacationBalanceListEntry)[],
+    pagination: PaginationInfo,
+
+}` Successful operation
+ * @response `400` `void` Bad request - Invalid request format
+ * @response `403` `void` Forbidden - User does not have permission to access this endpoint
+ * @response `500` `void` Server error
+ */
+    listVacationBalances: (
+      query?: {
+        /**
+         * Maximum number of items to return. If not specified, returns all results.
+         * @min 1
+         * @max 1000
+         */
+        limit?: number;
+        /**
+         * Number of items to skip (for pagination)
+         * @min 0
+         * @default 0
+         */
+        offset?: number;
+      },
+      data?: {
+        /** A boolean expression for filtering */
+        filter?: BackendBoolExp;
+        /**
+         * Free-text employee name search (case-insensitive substring).
+         * @maxLength 100
+         */
+        search?: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<
+        {
+          data: VacationBalanceListEntry[];
+          pagination: PaginationInfo;
+        },
+        void
+      >({
+        path: `/v1/vacation-balances`,
+        method: "POST",
+        query: query,
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Users:Vacation balance
+     * @name GetEmployeeVacationBalance
+     * @summary Get employee vacation balance
+     * @request GET:/v1/employee/id/{employee_id}/vacation-balance
+     * @secure
+     * @response `200` `EmployeeVacationBalance` Successful operation. The balance fields (id, remainingDays, effectiveDate, updatedAt) are null when the employee has no vacation balance ledger entry yet — a permitted, non-exceptional state returned as 200 (not 404) so the self-service indicator can render an empty state without surfacing an error.
+     * @response `400` `void` Bad request - Invalid request format
+     * @response `403` `void` Forbidden - User does not have permission to access this endpoint
+     * @response `404` `void` Not found - the employee does not exist. An existing employee with no balance ledger entry yet returns 200 with null balance fields, not 404.
+     * @response `500` `void` Server error
+     */
+    getEmployeeVacationBalance: (
+      employeeId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<EmployeeVacationBalance, void>({
+        path: `/v1/employee/id/${employeeId}/vacation-balance`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Users:Vacation balance
+     * @name UpdateEmployeeVacationBalance
+     * @summary Update employee vacation balance
+     * @request PUT:/v1/employee/id/{employee_id}/vacation-balance
+     * @secure
+     * @response `200` `EmployeeVacationBalance` Successful operation
+     * @response `400` `void` Bad request - Invalid request format
+     * @response `403` `void` Forbidden - User does not have permission to access this endpoint
+     * @response `404` `void` Not found - Target employee does not exist
+     * @response `500` `void` Server error
+     */
+    updateEmployeeVacationBalance: (
+      employeeId: string,
+      data: EmployeeVacationBalanceUpdateRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<EmployeeVacationBalance, void>({
+        path: `/v1/employee/id/${employeeId}/vacation-balance`,
+        method: "PUT",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Users:Vacation balance
+     * @name GetEmployeeVacationBalanceChangelog
+     * @summary Get employee vacation balance changelog
+     * @request GET:/v1/employee/id/{employee_id}/vacation-balance/changelog
+     * @secure
+     * @response `200` `(VacationBalanceChangelogEntry)[]` Successful operation
+     * @response `400` `void` Bad request - Invalid request format
+     * @response `403` `void` Forbidden - User does not have permission to access this endpoint
+     * @response `500` `void` Server error
+     */
+    getEmployeeVacationBalanceChangelog: (
+      employeeId: string,
+      query?: {
+        /** @default 50 */
+        limit?: number;
+        /** @default 0 */
+        offset?: number;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<VacationBalanceChangelogEntry[], void>({
+        path: `/v1/employee/id/${employeeId}/vacation-balance/changelog`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
      * @description Retrieve a list of won/lost reasons with optional filtering and pagination.
      *
      * @tags Opportunities:Won/Lost Reasons
@@ -22788,6 +26700,34 @@ export class Api<
     ) =>
       this.request<WonLostReasonResponse, Error>({
         path: `/v1/opportunity/won-lost-reason`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Applies creates, updates, and deletes in a single transaction. externalId reassignments between rows (including swaps) are handled by clearing the changed externalIds before reassigning them, so a save never trips the unique index mid-flight. Returns the resulting active reasons. Requires permission to update opportunities.
+     *
+     * @tags Opportunities:Won/Lost Reasons
+     * @name BatchWonLostReasons
+     * @summary Batch create, update, and delete Won/Lost Reasons
+     * @request POST:/v1/opportunity/won-lost-reason/batch
+     * @secure
+     * @response `200` `(WonLostReasonResponse)[]` OK
+     * @response `400` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    batchWonLostReasons: (
+      data: WonLostReasonBatchRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<WonLostReasonResponse[], Error>({
+        path: `/v1/opportunity/won-lost-reason/batch`,
         method: "POST",
         body: data,
         secure: true,
@@ -23815,7 +27755,259 @@ export class Api<
       }),
 
     /**
- * @description Returns a paginated list of all commercial roles in the system. Supports filtering by creation and update timestamps, and includes standard pagination parameters. **Permissions**: All authenticated users can list roles.
+     * @description Returns certificates with shared `limit` / `offset` pagination and `sortBy` / `sortDirection` sorting. Filterable via `filter`.
+     *
+     * @tags Core Data:Certificate
+     * @name GetCertificatesV2
+     * @summary List certificates
+     * @request GET:/v2/certificate
+     * @secure
+     * @response `200` `CertificateListResponseV2` Paginated list of certificates
+     * @response `400` `CertificateErrorResponseV2` Bad request — invalid filter expression
+     * @response `403` `void` Forbidden — caller lacks certificate:full_read
+     * @response `500` `void` Server error
+     */
+    getCertificatesV2: (
+      query?: {
+        /**
+         * Maximum number of items to return. If not specified, returns 100 results.
+         * @min 1
+         * @max 1000
+         * @default 100
+         */
+        limit?: number;
+        /**
+         * Number of items to skip (for pagination)
+         * @min 0
+         * @default 0
+         */
+        offset?: number;
+        /**
+         * Field to sort results by
+         * @default "createdAt"
+         */
+        sortBy?: "createdAt" | "updatedAt" | "name";
+        /**
+         * Sort direction (ascending or descending)
+         * @default "desc"
+         */
+        sortDirection?: "asc" | "desc";
+        /**
+         * Advanced filter expression, provided as a JSON string.
+         *
+         * Supported filter fields:
+         * - id (UUID field)
+         * - name, company, location, externalId (string fields)
+         * - searchText (case-insensitive substring match on name)
+         * - createdAt, updatedAt (timestamp fields)
+         *
+         * Supported operators: in, equals, not_equals, contains, not_contains,
+         * starts_with, ends_with, is_empty, is_not_empty, greater_than,
+         * less_than, greater_than_equal, less_than_equal, between.
+         *
+         * Logical operators: and, or.
+         * @example "{"company":{"contains":"AWS"}}"
+         */
+        filter?: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<
+        CertificateListResponseV2,
+        CertificateErrorResponseV2 | void
+      >({
+        path: `/v2/certificate`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:Certificate
+     * @name CreateCertificateV2
+     * @summary Create a certificate
+     * @request POST:/v2/certificate
+     * @secure
+     * @response `201` `CertificateV2` Certificate created
+     * @response `400` `CertificateErrorResponseV2` Bad request — invalid input
+     * @response `403` `void` Forbidden — caller lacks certificate:full_write
+     * @response `409` `CertificateErrorResponseV2` Conflict — a certificate with conflicting data already exists
+     * @response `500` `void` Server error
+     */
+    createCertificateV2: (
+      data: CertificateCreateRequestV2,
+      params: RequestParams = {},
+    ) =>
+      this.request<CertificateV2, CertificateErrorResponseV2 | void>({
+        path: `/v2/certificate`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:Certificate
+     * @name GetCertificateByIdV2
+     * @summary Get a certificate by ID
+     * @request GET:/v2/certificate/id/{id}
+     * @secure
+     * @response `200` `CertificateV2` Certificate found
+     * @response `403` `void` Forbidden — caller lacks certificate:full_read
+     * @response `404` `void` Certificate not found
+     * @response `500` `void` Server error
+     */
+    getCertificateByIdV2: (id: string, params: RequestParams = {}) =>
+      this.request<CertificateV2, void>({
+        path: `/v2/certificate/id/${id}`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Updates a certificate. Only provided fields are changed. `description`, `company`, `location` and `externalId` follow tri-state PATCH semantics: omitted keeps the existing value, `null` clears it, a value sets it.
+     *
+     * @tags Core Data:Certificate
+     * @name UpdateCertificateByIdV2
+     * @summary Update a certificate by ID
+     * @request PATCH:/v2/certificate/id/{id}
+     * @secure
+     * @response `200` `CertificateV2` Certificate updated
+     * @response `400` `CertificateErrorResponseV2` Bad request — invalid input
+     * @response `403` `void` Forbidden — caller lacks certificate:full_write
+     * @response `404` `void` Certificate not found
+     * @response `409` `CertificateErrorResponseV2` Conflict — a certificate with conflicting data already exists
+     * @response `500` `void` Server error
+     */
+    updateCertificateByIdV2: (
+      id: string,
+      data: CertificateUpdateRequestV2,
+      params: RequestParams = {},
+    ) =>
+      this.request<CertificateV2, CertificateErrorResponseV2 | void>({
+        path: `/v2/certificate/id/${id}`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Deletes a certificate. Fails with `409 Conflict` when the certificate is still referenced by employees or growth plans.
+     *
+     * @tags Core Data:Certificate
+     * @name DeleteCertificateByIdV2
+     * @summary Delete a certificate by ID
+     * @request DELETE:/v2/certificate/id/{id}
+     * @secure
+     * @response `204` `void` Certificate deleted
+     * @response `403` `void` Forbidden — caller lacks certificate:full_write
+     * @response `404` `void` Certificate not found
+     * @response `409` `CertificateErrorResponseV2` Conflict — certificate is referenced and cannot be deleted
+     * @response `500` `void` Server error
+     */
+    deleteCertificateByIdV2: (id: string, params: RequestParams = {}) =>
+      this.request<void, void | CertificateErrorResponseV2>({
+        path: `/v2/certificate/id/${id}`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:Certificate
+     * @name GetCertificateByExternalIdV2
+     * @summary Get a certificate by external ID
+     * @request GET:/v2/certificate/external_id/{external_id}
+     * @secure
+     * @response `200` `CertificateV2` Certificate found
+     * @response `403` `void` Forbidden — caller lacks certificate:full_read
+     * @response `404` `void` Certificate not found
+     * @response `500` `void` Server error
+     */
+    getCertificateByExternalIdV2: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<CertificateV2, void>({
+        path: `/v2/certificate/external_id/${externalId}`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:Certificate
+     * @name UpdateCertificateByExternalIdV2
+     * @summary Update a certificate by external ID
+     * @request PATCH:/v2/certificate/external_id/{external_id}
+     * @secure
+     * @response `200` `CertificateV2` Certificate updated
+     * @response `400` `CertificateErrorResponseV2` Bad request — invalid input
+     * @response `403` `void` Forbidden — caller lacks certificate:full_write
+     * @response `404` `void` Certificate not found
+     * @response `409` `CertificateErrorResponseV2` Conflict — a certificate with conflicting data already exists
+     * @response `500` `void` Server error
+     */
+    updateCertificateByExternalIdV2: (
+      externalId: string,
+      data: CertificateUpdateRequestV2,
+      params: RequestParams = {},
+    ) =>
+      this.request<CertificateV2, CertificateErrorResponseV2 | void>({
+        path: `/v2/certificate/external_id/${externalId}`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:Certificate
+     * @name DeleteCertificateByExternalIdV2
+     * @summary Delete a certificate by external ID
+     * @request DELETE:/v2/certificate/external_id/{external_id}
+     * @secure
+     * @response `204` `void` Certificate deleted
+     * @response `403` `void` Forbidden — caller lacks certificate:full_write
+     * @response `404` `void` Certificate not found
+     * @response `409` `CertificateErrorResponseV2` Conflict — certificate is referenced and cannot be deleted
+     * @response `500` `void` Server error
+     */
+    deleteCertificateByExternalIdV2: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, void | CertificateErrorResponseV2>({
+        path: `/v2/certificate/external_id/${externalId}`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+ * @description Returns a paginated list of all commercial roles in the system. Supports filtering by creation and update timestamps, and includes standard pagination parameters. **Permissions**: Available to all roles.
  *
  * @tags Core Data:Roles
  * @name GetCommercialRolesV2
@@ -23838,9 +28030,10 @@ export class Api<
     getCommercialRolesV2: (
       query?: {
         /**
-         * Maximum number of items to return. If not specified, returns all results.
+         * Maximum number of items to return. If not specified, returns 50 results.
          * @min 1
          * @max 1000
+         * @default 50
          */
         limit?: number;
         /**
@@ -23895,7 +28088,7 @@ export class Api<
       }),
 
     /**
-     * @description Creates a new commercial role in the system. **Permissions**: Requires administrator or HR admin permissions. **Validation rules**: - `name` is required and must not be empty - `name` should be unique (recommended but not enforced) - `description` is optional - `selfAllocation` defaults to false if not provided
+     * @description Creates a new commercial role in the system. **Permissions**: Requires the administrator, HR admin, sales admin, or project admin role. **Validation rules**: - `name` is required and must not be empty - `name` should be unique (recommended but not enforced) - `description` is optional - `selfAllocation` defaults to false if not provided
      *
      * @tags Core Data:Roles
      * @name CreateCommercialRoleV2
@@ -23924,7 +28117,7 @@ export class Api<
       }),
 
     /**
-     * @description Returns a single commercial role by its unique identifier. **Permissions**: All authenticated users can view roles.
+     * @description Returns a single commercial role by its unique identifier. **Permissions**: Available to all roles.
      *
      * @tags Core Data:Roles
      * @name GetCommercialRoleByIdV2
@@ -23948,7 +28141,7 @@ export class Api<
       }),
 
     /**
-     * @description Replaces an existing commercial role. **All fields in the request body replace the stored values; any nullable field omitted from the body is cleared.** This is full PUT semantics — use it when you want to write the entire object at once (e.g. building it on the frontend). For partial updates that leave omitted fields untouched, use the PATCH endpoint at the same URL. **Permissions**: Requires administrator or HR admin permissions. **Validation rules**: - Role must exist - `name` is required and must not be empty - `name` should be unique (recommended but not enforced) - All fields are replaced (not merged)
+     * @description Replaces an existing commercial role. **All fields in the request body replace the stored values; any nullable field omitted from the body is cleared.** This is full PUT semantics — use it when you want to write the entire object at once. For partial updates that leave omitted fields untouched, use the PATCH endpoint at the same URL. **Permissions**: Requires the administrator, HR admin, sales admin, or project admin role. **Validation rules**: - Role must exist - `name` is required and must not be empty - `name` should be unique (recommended but not enforced) - All fields are replaced (not merged); omitting `externalId` (or sending `null`) clears it
      *
      * @tags Core Data:Roles
      * @name UpdateCommercialRoleByIdV2
@@ -23979,7 +28172,7 @@ export class Api<
       }),
 
     /**
-     * @description Updates only the fields included in the request body. Fields omitted from the body are left unchanged. Nullable fields (`description`) can be explicitly cleared by sending `null`. **Permissions**: Requires administrator or HR admin permissions. **Field semantics**: - `name` (optional): if provided, must be non-empty. - `description` (optional, nullable): omit to keep current value, send a string to set, send `null` to clear. - `selfAllocation` (optional): omit to keep current value.
+     * @description Updates only the fields included in the request body. Fields omitted from the body are left unchanged. Nullable fields (`description`) can be explicitly cleared by sending `null`. **Permissions**: Requires the administrator, HR admin, sales admin, or project admin role. **Field semantics**: - `name` (optional): if provided, must be non-empty. - `description` (optional, nullable): omit to keep current value, send a string to set, send `null` to clear. - `selfAllocation` (optional): omit to keep current value.
      *
      * @tags Core Data:Roles
      * @name PatchCommercialRoleByIdV2
@@ -24010,7 +28203,7 @@ export class Api<
       }),
 
     /**
-     * @description Deletes a commercial role from the system. **Permissions**: Requires administrator permissions. **Important**: - If the role is referenced by any reservations (openings), allocations, or other entities, the deletion will fail with a 409 Conflict error. - Consider updating entities that reference this role before deletion.
+     * @description Deletes a commercial role from the system. **Permissions**: Requires the administrator role. **Important**: - If the role is referenced by any reservations (openings), allocations, or other entities, the deletion will fail with a 409 Conflict error. - Consider updating entities that reference this role before deletion.
      *
      * @tags Core Data:Roles
      * @name DeleteCommercialRoleByIdV2
@@ -24028,6 +28221,122 @@ export class Api<
     deleteCommercialRoleByIdV2: (id: string, params: RequestParams = {}) =>
       this.request<void, Error>({
         path: `/v2/commercial_role/id/${id}`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * @description Returns a single commercial role addressed by its external system identifier (the `externalId` set when correlating the role with a third-party source such as a CRM or HRIS). Use this when you only hold the external key and not the internal UUID. **Permissions**: Available to all roles.
+     *
+     * @tags Core Data:Roles
+     * @name GetCommercialRoleByExternalIdV2
+     * @summary Get a commercial role by external ID
+     * @request GET:/v2/commercial_role/external_id/{external_id}
+     * @secure
+     * @response `200` `CommercialRole` Successfully retrieved commercial role
+     * @response `400` `Error`
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    getCommercialRoleByExternalIdV2: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<CommercialRole, Error>({
+        path: `/v2/commercial_role/external_id/${externalId}`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Replaces an existing commercial role addressed by its external system identifier. **All fields in the request body replace the stored values; any nullable field omitted from the body is cleared.** This is full PUT semantics — use it when you want to write the entire object at once. Note that omitting `externalId` from the body (or sending `null`) clears the external identifier used to address this role. For partial updates that leave omitted fields untouched, use the PATCH endpoint at the same URL. **Permissions**: Requires the administrator, HR admin, sales admin, or project admin role. **Validation rules**: - Role must exist with the given external ID - `name` is required and must not be empty - `name` should be unique (recommended but not enforced) - All fields are replaced (not merged)
+     *
+     * @tags Core Data:Roles
+     * @name UpdateCommercialRoleByExternalIdV2
+     * @summary Replace a commercial role by external ID (full update)
+     * @request PUT:/v2/commercial_role/external_id/{external_id}
+     * @secure
+     * @response `200` `CommercialRole` Commercial role updated successfully
+     * @response `400` `Error`
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `409` `Error`
+     * @response `500` `Error`
+     */
+    updateCommercialRoleByExternalIdV2: (
+      externalId: string,
+      data: CommercialRoleUpdateRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<CommercialRole, Error>({
+        path: `/v2/commercial_role/external_id/${externalId}`,
+        method: "PUT",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Updates only the fields included in the request body for the commercial role addressed by its external system identifier. Fields omitted from the body are left unchanged. Nullable fields (`description`, `externalId`) can be explicitly cleared by sending `null`. **Permissions**: Requires the administrator, HR admin, sales admin, or project admin role. **Field semantics**: - `name` (optional): if provided, must be non-empty. - `description` (optional, nullable): omit to keep current value, send a string to set, send `null` to clear. - `externalId` (optional, nullable): omit to keep current value, send a string to update, send `null` to clear. Must be unique across roles when set; a duplicate returns 409. - `selfAllocation` (optional): omit to keep current value.
+     *
+     * @tags Core Data:Roles
+     * @name PatchCommercialRoleByExternalIdV2
+     * @summary Partially update a commercial role by external ID
+     * @request PATCH:/v2/commercial_role/external_id/{external_id}
+     * @secure
+     * @response `200` `CommercialRole` Commercial role updated successfully
+     * @response `400` `Error`
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `409` `Error`
+     * @response `500` `Error`
+     */
+    patchCommercialRoleByExternalIdV2: (
+      externalId: string,
+      data: CommercialRolePatchRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<CommercialRole, Error>({
+        path: `/v2/commercial_role/external_id/${externalId}`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Deletes the commercial role addressed by its external system identifier. **Permissions**: Requires the administrator role. **Important**: - If the role is referenced by any reservations (openings), allocations, or other entities, the deletion will fail with a 409 Conflict error. - Consider updating entities that reference this role before deletion.
+     *
+     * @tags Core Data:Roles
+     * @name DeleteCommercialRoleByExternalIdV2
+     * @summary Delete a commercial role by external ID
+     * @request DELETE:/v2/commercial_role/external_id/{external_id}
+     * @secure
+     * @response `204` `void` Commercial role deleted successfully (no content in response)
+     * @response `400` `Error`
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `409` `Error`
+     * @response `500` `Error`
+     */
+    deleteCommercialRoleByExternalIdV2: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, Error>({
+        path: `/v2/commercial_role/external_id/${externalId}`,
         method: "DELETE",
         secure: true,
         ...params,
@@ -24214,7 +28523,177 @@ export class Api<
       }),
 
     /**
-     * @description Returns CV metadata only (no `data`). Sorted by createdAt descending.
+     * @description Returns countries with shared `limit` / `offset` pagination and `sortBy` / `sortDirection` sorting. Filterable via `filter`.
+     *
+     * @tags Core Data:Country
+     * @name GetCountriesV2
+     * @summary List countries
+     * @request GET:/v2/country
+     * @secure
+     * @response `200` `CountryListResponseV2` Paginated list of countries
+     * @response `400` `CountryErrorResponseV2` Bad request — invalid filter expression
+     * @response `403` `void` Forbidden — caller lacks country:full_read
+     * @response `500` `void` Server error
+     */
+    getCountriesV2: (
+      query?: {
+        /**
+         * Maximum number of items to return. If not specified, returns 100 results.
+         * @min 1
+         * @max 1000
+         * @default 100
+         */
+        limit?: number;
+        /**
+         * Number of items to skip (for pagination)
+         * @min 0
+         * @default 0
+         */
+        offset?: number;
+        /**
+         * Field to sort results by
+         * @default "createdAt"
+         */
+        sortBy?: "createdAt" | "updatedAt" | "name";
+        /**
+         * Sort direction (ascending or descending)
+         * @default "desc"
+         */
+        sortDirection?: "asc" | "desc";
+        /**
+         * Advanced filter expression, provided as a JSON string.
+         *
+         * Supported filter fields:
+         * - id (string field, the country code)
+         * - name (string field)
+         * - searchText (case-insensitive substring match on name)
+         * - isDefault, noPublicHolidays (boolean fields)
+         * - createdAt, updatedAt (timestamp fields)
+         *
+         * Supported operators: in, equals, not_equals, contains, not_contains,
+         * starts_with, ends_with, is_empty, is_not_empty, greater_than,
+         * less_than, greater_than_equal, less_than_equal, between.
+         *
+         * Logical operators: and, or.
+         * @example "{"isDefault":{"equals":true}}"
+         */
+        filter?: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<CountryListResponseV2, CountryErrorResponseV2 | void>({
+        path: `/v2/country`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:Country
+     * @name CreateCountryV2
+     * @summary Create a country
+     * @request POST:/v2/country
+     * @secure
+     * @response `201` `CountryV2` Country created
+     * @response `400` `CountryErrorResponseV2` Bad request — invalid input
+     * @response `403` `void` Forbidden — caller lacks country:full_write
+     * @response `409` `CountryErrorResponseV2` Conflict — a country with conflicting data already exists
+     * @response `500` `void` Server error
+     */
+    createCountryV2: (
+      data: CountryCreateRequestV2,
+      params: RequestParams = {},
+    ) =>
+      this.request<CountryV2, CountryErrorResponseV2 | void>({
+        path: `/v2/country`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:Country
+     * @name GetCountryByIdV2
+     * @summary Get a country by ID
+     * @request GET:/v2/country/id/{id}
+     * @secure
+     * @response `200` `CountryV2` Country found
+     * @response `403` `void` Forbidden — caller lacks country:full_read
+     * @response `404` `void` Country not found
+     * @response `500` `void` Server error
+     */
+    getCountryByIdV2: (id: string, params: RequestParams = {}) =>
+      this.request<CountryV2, void>({
+        path: `/v2/country/id/${id}`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Updates a country. Only provided fields are changed; omitted fields keep their existing value. No field can be cleared to null through this API.
+     *
+     * @tags Core Data:Country
+     * @name UpdateCountryByIdV2
+     * @summary Update a country by ID
+     * @request PATCH:/v2/country/id/{id}
+     * @secure
+     * @response `200` `CountryV2` Country updated
+     * @response `400` `CountryErrorResponseV2` Bad request — invalid input
+     * @response `403` `void` Forbidden — caller lacks country:full_write
+     * @response `404` `void` Country not found
+     * @response `409` `CountryErrorResponseV2` Conflict — a country with conflicting data already exists
+     * @response `500` `void` Server error
+     */
+    updateCountryByIdV2: (
+      id: string,
+      data: CountryUpdateRequestV2,
+      params: RequestParams = {},
+    ) =>
+      this.request<CountryV2, CountryErrorResponseV2 | void>({
+        path: `/v2/country/id/${id}`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Deletes a country. Fails with `409 Conflict` when the country is still referenced by other records (e.g. employees or holiday settings).
+     *
+     * @tags Core Data:Country
+     * @name DeleteCountryByIdV2
+     * @summary Delete a country by ID
+     * @request DELETE:/v2/country/id/{id}
+     * @secure
+     * @response `204` `void` Country deleted
+     * @response `403` `void` Forbidden — caller lacks country:full_write
+     * @response `404` `void` Country not found
+     * @response `409` `CountryErrorResponseV2` Conflict — country is referenced and cannot be deleted
+     * @response `500` `void` Server error
+     */
+    deleteCountryByIdV2: (id: string, params: RequestParams = {}) =>
+      this.request<void, void | CountryErrorResponseV2>({
+        path: `/v2/country/id/${id}`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * @description Returns CV metadata only (no `data`). Sorted by createdAt descending. The optional `templateOrientation` and `templateEngine` query parameters restrict the result to CVs whose assigned template matches — CVs without a matching template are excluded when either filter is supplied.
      *
      * @tags Users:Profile
      * @name ListEmployeeCvsV2
@@ -24227,10 +28706,20 @@ export class Api<
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    listEmployeeCvsV2: (id: string, params: RequestParams = {}) =>
+    listEmployeeCvsV2: (
+      id: string,
+      query?: {
+        /** Only return CVs whose template has this orientation. */
+        templateOrientation?: string;
+        /** Only return CVs whose template uses this rendering engine. */
+        templateEngine?: string;
+      },
+      params: RequestParams = {},
+    ) =>
       this.request<CvSummary[], Error>({
         path: `/v2/employee/id/${id}/cvs`,
         method: "GET",
+        query: query,
         secure: true,
         format: "json",
         ...params,
@@ -24258,6 +28747,35 @@ export class Api<
     ) =>
       this.request<Cv, Error>({
         path: `/v2/employee/id/${id}/cvs`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Creates a new CV under the given employee. The `data` field is stored as-is from the caller (the editor's array-shaped storage format) without validation against the strict CV-data schema. The profile-sync baseline is seeded from the live profile in the same transaction, so the CV is never observable without a baseline and will not report the whole profile as added. * `name` is required. * `status` defaults to `DRAFT`. Setting `status` to `PRIMARY` will automatically demote any existing PRIMARY CV for the same `(employeeId, language)` in the same transaction. * `language` defaults to `"en"`, `active` defaults to `false`.
+     *
+     * @tags Users:Profile
+     * @name CreateEmployeeCvFromProfileDataV2
+     * @summary Create a CV from caller-supplied editor content
+     * @request POST:/v2/employee/id/{id}/cvs/from_profile_data
+     * @secure
+     * @response `201` `Cv` CV created successfully
+     * @response `400` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    createEmployeeCvFromProfileDataV2: (
+      id: string,
+      data: CreateCvFromProfileDataRequest,
+      params: RequestParams = {},
+    ) =>
+      this.request<Cv, Error>({
+        path: `/v2/employee/id/${id}/cvs/from_profile_data`,
         method: "POST",
         body: data,
         secure: true,
@@ -24347,7 +28865,7 @@ export class Api<
       }),
 
     /**
-     * @description Streams the CV as a PDF. * If a cached file exists and is current (i.e. nothing affecting the render has changed since it was generated), it is served straight from object storage. * Otherwise the backend re-renders the CV using its `templateId`, `language`, and `data`, returns the PDF, and asynchronously writes the result back to the cache. Cache invalidation triggers on any change to `data`, `templateId`, or `language` (see PATCH for details). A CV without a `templateId` cannot be rendered — `GET .../pdf` will return `500` in that case.
+     * @description Streams the CV as a PDF. * If a cached file exists and is current (i.e. nothing affecting the render has changed since it was generated), it is served straight from object storage. * Otherwise the CV is re-rendered using its `templateId`, `language`, and `data`, the PDF is returned, and the result is asynchronously written back to the cache. Cache invalidation triggers on any change to `data`, `templateId`, or `language` (see PATCH for details). A CV without a `templateId` cannot be rendered — `GET .../pdf` will return `500` in that case.
      *
      * @tags Users:Profile
      * @name DownloadEmployeeCvPdfV2
@@ -24391,6 +28909,36 @@ export class Api<
         path: `/v2/employee/id/${id}`,
         method: "GET",
         secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Patches an employee record. Every field is optional — only fields explicitly present in the request body are updated. `roleIds`, when present, replaces the entire EmployeeRole set for the employee (insert missing, delete removed).
+     *
+     * @tags Users:Profile
+     * @name UpdateEmployeeV2
+     * @summary Update an employee
+     * @request PATCH:/v2/employee/id/{id}
+     * @secure
+     * @response `200` `EmployeeResponseV2` Employee updated
+     * @response `400` `Error`
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    updateEmployeeV2: (
+      id: string,
+      data: EmployeeUpdateRequestV2,
+      params: RequestParams = {},
+    ) =>
+      this.request<EmployeeResponseV2, Error>({
+        path: `/v2/employee/id/${id}`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
         format: "json",
         ...params,
       }),
@@ -24983,6 +29531,265 @@ export class Api<
       }),
 
     /**
+     * @description Returns all of the employee's skills, including each skill's name and category.
+     *
+     * @tags Users:Profile
+     * @name ListEmployeeSkillsV2
+     * @summary List the employee's skills
+     * @request GET:/v2/employee/id/{id}/skills
+     * @secure
+     * @response `200` `(EmployeeSkillV2)[]` Successful operation
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    listEmployeeSkillsV2: (id: string, params: RequestParams = {}) =>
+      this.request<EmployeeSkillV2[], Error>({
+        path: `/v2/employee/id/${id}/skills`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Touches a set of skills for the employee. - Each entry without `delete: true` is inserted-or-updated by `skillId`. - Each entry with `delete: true` removes the matching row if present. - Skills not referenced in the request are left untouched.
+     *
+     * @tags Users:Profile
+     * @name BulkUpsertEmployeeSkillsV2
+     * @summary Bulk upsert / delete an employee's skills
+     * @request PUT:/v2/employee/id/{id}/skills
+     * @secure
+     * @response `200` `(EmployeeSkillV2)[]` Successful operation. Returns the employee's complete current skill list.
+     * @response `400` `Error`
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    bulkUpsertEmployeeSkillsV2: (
+      id: string,
+      data: EmployeeSkillsBulkUpsertRequestV2,
+      params: RequestParams = {},
+    ) =>
+      this.request<EmployeeSkillV2[], Error>({
+        path: `/v2/employee/id/${id}/skills`,
+        method: "PUT",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Users:Profile
+     * @name DeleteEmployeeSkillV2
+     * @summary Delete a single EmployeeSkill row by skillId
+     * @request DELETE:/v2/employee/id/{id}/skills/{skill_id}
+     * @secure
+     * @response `204` `void` No content
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    deleteEmployeeSkillV2: (
+      id: string,
+      skillId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, Error>({
+        path: `/v2/employee/id/${id}/skills/${skillId}`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Users:Profile
+     * @name ListEmployeeCertificatesV2
+     * @summary List the certificates recorded for an employee
+     * @request GET:/v2/employee/id/{id}/certificates
+     * @secure
+     * @response `200` `(EmployeeCertificateV2)[]` Successful operation
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    listEmployeeCertificatesV2: (id: string, params: RequestParams = {}) =>
+      this.request<EmployeeCertificateV2[], Error>({
+        path: `/v2/employee/id/${id}/certificates`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Users:Profile
+     * @name CreateEmployeeCertificateV2
+     * @summary Create a certificate row for an employee
+     * @request POST:/v2/employee/id/{id}/certificates
+     * @secure
+     * @response `201` `EmployeeCertificateV2` Certificate created
+     * @response `400` `Error`
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    createEmployeeCertificateV2: (
+      id: string,
+      data: EmployeeCertificateCreateRequestV2,
+      params: RequestParams = {},
+    ) =>
+      this.request<EmployeeCertificateV2, Error>({
+        path: `/v2/employee/id/${id}/certificates`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Users:Profile
+     * @name UpdateEmployeeCertificateV2
+     * @summary Update a certificate row for an employee
+     * @request PATCH:/v2/employee/id/{id}/certificates/{certificate_row_id}
+     * @secure
+     * @response `200` `EmployeeCertificateV2` Certificate updated
+     * @response `400` `Error`
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    updateEmployeeCertificateV2: (
+      id: string,
+      certificateRowId: string,
+      data: EmployeeCertificateUpdateRequestV2,
+      params: RequestParams = {},
+    ) =>
+      this.request<EmployeeCertificateV2, Error>({
+        path: `/v2/employee/id/${id}/certificates/${certificateRowId}`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Users:Profile
+     * @name DeleteEmployeeCertificateV2
+     * @summary Delete a certificate row for an employee
+     * @request DELETE:/v2/employee/id/{id}/certificates/{certificate_row_id}
+     * @secure
+     * @response `204` `void` No content
+     * @response `401` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    deleteEmployeeCertificateV2: (
+      id: string,
+      certificateRowId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, Error>({
+        path: `/v2/employee/id/${id}/certificates/${certificateRowId}`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Users:Profile
+     * @name GetEmployeeProfileDraftV2
+     * @summary Get the current profile-updater draft for an employee
+     * @request GET:/v2/employee/id/{id}/profile-draft
+     * @secure
+     * @response `200` `EmployeeProfileDraftResponseV2` The current draft, or an empty placeholder when no draft has been saved yet (see `exists` on the response body).
+     * @response `403` `Error`
+     * @response `500` `Error`
+     */
+    getEmployeeProfileDraftV2: (id: string, params: RequestParams = {}) =>
+      this.request<EmployeeProfileDraftResponseV2, Error>({
+        path: `/v2/employee/id/${id}/profile-draft`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Validates the `content` JSON against the same schema the CV editor uses. The request replaces any existing draft for this employee in its entirety.
+     *
+     * @tags Users:Profile
+     * @name PutEmployeeProfileDraftV2
+     * @summary Upsert the profile-updater draft for an employee
+     * @request PUT:/v2/employee/id/{id}/profile-draft
+     * @secure
+     * @response `200` `EmployeeProfileDraftResponseV2` The saved draft.
+     * @response `400` `Error`
+     * @response `403` `Error`
+     * @response `404` `Error`
+     * @response `500` `Error`
+     */
+    putEmployeeProfileDraftV2: (
+      id: string,
+      data: EmployeeProfileDraftUpsertRequestV2,
+      params: RequestParams = {},
+    ) =>
+      this.request<EmployeeProfileDraftResponseV2, Error>({
+        path: `/v2/employee/id/${id}/profile-draft`,
+        method: "PUT",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Users:Profile
+     * @name DeleteEmployeeProfileDraftV2
+     * @summary Discard the profile-updater draft for an employee
+     * @request DELETE:/v2/employee/id/{id}/profile-draft
+     * @secure
+     * @response `204` `void` Draft discarded (or no draft existed).
+     * @response `403` `Error`
+     * @response `500` `Error`
+     */
+    deleteEmployeeProfileDraftV2: (id: string, params: RequestParams = {}) =>
+      this.request<void, Error>({
+        path: `/v2/employee/id/${id}/profile-draft`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
      * No description
      *
      * @tags Projects:OpeningsV2
@@ -25062,10 +29869,15 @@ export class Api<
          * - candidate, interested, matchingSkillsEmployee, matchingRolesEmployee
          * - candidateCount, contracteeCount, speculateeCount
          * - status, workType, startDate, endDate, deadline, probability, searchText
+         * - createdAt, updatedAt (timestamps): e.g. {"updatedAt":{"gte":"2026-01-15T10:30:00Z"}}
          * - externalId
          * - mergeTargetReservationId
          * - openingStatus (multi-select bucket: "OPEN", "LOST", "CONTRACTED")
          *   implicitly enables includeLost so LOST selections match.
+         * - publishedOpportunity (boolean): filter openings by their parent
+         *   opportunity's publish state. `true` returns only openings whose
+         *   parent opportunity is published; `false` returns only openings
+         *   whose parent opportunity is unpublished.
          *
          * Supported operators:
          * - in: filter by multiple IDs, e.g. {"role":{"in":["uuid1","uuid2"]}}
@@ -25354,7 +30166,7 @@ export class Api<
       }),
 
     /**
-     * @description Returns the candidate notes the caller is allowed to see on this opening. A note is visible when the caller has `opening:full_read` on the opening (with a matching scope target), or when the caller is the employee the note is about. Rows the caller cannot see are silently filtered out. Returns 404 when the opening doesn't exist or is hidden from the caller.
+     * @description Returns the candidate notes the caller is allowed to see on this opening. A note is visible when you have read access to the opening, or when you are the employee the note is about. Rows you cannot see are silently filtered out. Returns 404 when the opening doesn't exist or is hidden from the caller.
      *
      * @tags Projects:OpeningsV2
      * @name GetOpeningCandidateNotesV2
@@ -25406,7 +30218,7 @@ export class Api<
       }),
 
     /**
-     * @description Returns the candidate note for a single `(opening, employee)` pair. Returns 404 when the note doesn't exist, the opening is hidden, or the caller lacks visibility on the row. Visibility matches the list endpoint: `opening:full_read` on the opening, or the caller reading their own note.
+     * @description Returns the candidate note for a single `(opening, employee)` pair. Returns 404 when the note doesn't exist, the opening is hidden, or the caller lacks visibility on the row. Visibility matches the list endpoint: read access to the opening, or the caller reading their own note.
      *
      * @tags Projects:OpeningsV2
      * @name GetOpeningCandidateNoteByEmployeeV2
@@ -25715,7 +30527,7 @@ export class Api<
       }),
 
     /**
-     * @description Aggregated read endpoint that powers the candidate kanban board. Returns every employee related to the opening (contractee, candidate, shortlisted, unsuitable, interested) deduplicated into a single list, with all relation timestamps, candidate fields (status / rates / note), and the employee's own staffing preference attached per row. Bucketing into kanban lanes is intentionally not done server-side — the response carries data, not view structure. Permissions: - Requires opening:full_write on the opening (same gate as /shortlisted and /unsuitable). Callers without this scope receive 403 — there is no soft view of the board. - The endpoint refuses ABSENCE openings with 404, since absences do not have a staffing board.
+     * @description Aggregated read endpoint that powers the candidate kanban board. Returns every employee related to the opening (contractee, candidate, shortlisted, unsuitable, interested) deduplicated into a single list, with all relation timestamps, candidate fields (status / rates / note), and the employee's own staffing preference attached per row. Bucketing into kanban lanes is intentionally not done server-side — the response carries data, not view structure. Permissions: - Requires write access to the opening (same gate as /shortlisted and /unsuitable). Callers without this access receive 403 — there is no soft view of the board. - The endpoint refuses ABSENCE openings with 404, since absences do not have a staffing board.
      *
      * @tags Projects:OpeningsV2
      * @name GetOpeningStaffingBoardV2
@@ -25818,6 +30630,592 @@ export class Api<
         query: query,
         secure: true,
         format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Returns skills with shared `limit` / `offset` pagination and `sortBy` / `sortDirection` sorting. Filterable via `filter`.
+     *
+     * @tags Core Data:Skill
+     * @name GetSkillsV2
+     * @summary List skills
+     * @request GET:/v2/skill
+     * @secure
+     * @response `200` `SkillListResponseV2` Paginated list of skills
+     * @response `400` `SkillErrorResponseV2` Bad request — invalid filter expression
+     * @response `403` `void` Forbidden — caller lacks skill:full_read
+     * @response `500` `void` Server error
+     */
+    getSkillsV2: (
+      query?: {
+        /**
+         * Maximum number of items to return. If not specified, returns 100 results.
+         * @min 1
+         * @max 1000
+         * @default 100
+         */
+        limit?: number;
+        /**
+         * Number of items to skip (for pagination)
+         * @min 0
+         * @default 0
+         */
+        offset?: number;
+        /**
+         * Field to sort results by
+         * @default "createdAt"
+         */
+        sortBy?: "createdAt" | "updatedAt" | "name";
+        /**
+         * Sort direction (ascending or descending)
+         * @default "desc"
+         */
+        sortDirection?: "asc" | "desc";
+        /**
+         * Advanced filter expression, provided as a JSON string.
+         *
+         * Supported filter fields:
+         * - id (UUID field)
+         * - name, category, externalId (string fields)
+         * - searchText (case-insensitive substring match on name)
+         * - createdAt, updatedAt (timestamp fields)
+         *
+         * Supported operators: in, equals, not_equals, contains, not_contains,
+         * starts_with, ends_with, is_empty, is_not_empty, greater_than,
+         * less_than, greater_than_equal, less_than_equal, between.
+         *
+         * Logical operators: and, or.
+         * @example "{"searchText":{"contains":"java"}}"
+         */
+        filter?: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<SkillListResponseV2, SkillErrorResponseV2 | void>({
+        path: `/v2/skill`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:Skill
+     * @name CreateSkillV2
+     * @summary Create a skill
+     * @request POST:/v2/skill
+     * @secure
+     * @response `201` `SkillV2` Skill created
+     * @response `400` `SkillErrorResponseV2` Bad request — invalid input
+     * @response `403` `void` Forbidden — caller lacks skill:full_write
+     * @response `409` `SkillErrorResponseV2` Conflict — a skill with conflicting data already exists
+     * @response `500` `void` Server error
+     */
+    createSkillV2: (data: SkillCreateRequestV2, params: RequestParams = {}) =>
+      this.request<SkillV2, SkillErrorResponseV2 | void>({
+        path: `/v2/skill`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:Skill
+     * @name GetSkillByIdV2
+     * @summary Get a skill by ID
+     * @request GET:/v2/skill/id/{id}
+     * @secure
+     * @response `200` `SkillV2` Skill found
+     * @response `403` `void` Forbidden — caller lacks skill:full_read
+     * @response `404` `void` Skill not found
+     * @response `500` `void` Server error
+     */
+    getSkillByIdV2: (id: string, params: RequestParams = {}) =>
+      this.request<SkillV2, void>({
+        path: `/v2/skill/id/${id}`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Updates a skill. Only provided fields are changed; omitted or null fields are left unchanged.
+     *
+     * @tags Core Data:Skill
+     * @name UpdateSkillByIdV2
+     * @summary Update a skill by ID
+     * @request PATCH:/v2/skill/id/{id}
+     * @secure
+     * @response `200` `SkillV2` Skill updated
+     * @response `400` `SkillErrorResponseV2` Bad request — invalid input
+     * @response `403` `void` Forbidden — caller lacks skill:full_write
+     * @response `404` `void` Skill not found
+     * @response `409` `SkillErrorResponseV2` Conflict — a skill with conflicting data already exists
+     * @response `500` `void` Server error
+     */
+    updateSkillByIdV2: (
+      id: string,
+      data: SkillUpdateRequestV2,
+      params: RequestParams = {},
+    ) =>
+      this.request<SkillV2, SkillErrorResponseV2 | void>({
+        path: `/v2/skill/id/${id}`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Deletes a skill. Fails with `409 Conflict` when the skill is still referenced by employees or openings.
+     *
+     * @tags Core Data:Skill
+     * @name DeleteSkillByIdV2
+     * @summary Delete a skill by ID
+     * @request DELETE:/v2/skill/id/{id}
+     * @secure
+     * @response `204` `void` Skill deleted
+     * @response `403` `void` Forbidden — caller lacks skill:full_write
+     * @response `404` `void` Skill not found
+     * @response `409` `SkillErrorResponseV2` Conflict — skill is referenced and cannot be deleted
+     * @response `500` `void` Server error
+     */
+    deleteSkillByIdV2: (id: string, params: RequestParams = {}) =>
+      this.request<void, void | SkillErrorResponseV2>({
+        path: `/v2/skill/id/${id}`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:Skill
+     * @name GetSkillByExternalIdV2
+     * @summary Get a skill by external ID
+     * @request GET:/v2/skill/external_id/{external_id}
+     * @secure
+     * @response `200` `SkillV2` Skill found
+     * @response `403` `void` Forbidden — caller lacks skill:full_read
+     * @response `404` `void` Skill not found
+     * @response `500` `void` Server error
+     */
+    getSkillByExternalIdV2: (externalId: string, params: RequestParams = {}) =>
+      this.request<SkillV2, void>({
+        path: `/v2/skill/external_id/${externalId}`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:Skill
+     * @name UpdateSkillByExternalIdV2
+     * @summary Update a skill by external ID
+     * @request PATCH:/v2/skill/external_id/{external_id}
+     * @secure
+     * @response `200` `SkillV2` Skill updated
+     * @response `400` `SkillErrorResponseV2` Bad request — invalid input
+     * @response `403` `void` Forbidden — caller lacks skill:full_write
+     * @response `404` `void` Skill not found
+     * @response `409` `SkillErrorResponseV2` Conflict — a skill with conflicting data already exists
+     * @response `500` `void` Server error
+     */
+    updateSkillByExternalIdV2: (
+      externalId: string,
+      data: SkillUpdateRequestV2,
+      params: RequestParams = {},
+    ) =>
+      this.request<SkillV2, SkillErrorResponseV2 | void>({
+        path: `/v2/skill/external_id/${externalId}`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:Skill
+     * @name DeleteSkillByExternalIdV2
+     * @summary Delete a skill by external ID
+     * @request DELETE:/v2/skill/external_id/{external_id}
+     * @secure
+     * @response `204` `void` Skill deleted
+     * @response `403` `void` Forbidden — caller lacks skill:full_write
+     * @response `404` `void` Skill not found
+     * @response `409` `SkillErrorResponseV2` Conflict — skill is referenced and cannot be deleted
+     * @response `500` `void` Server error
+     */
+    deleteSkillByExternalIdV2: (
+      externalId: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, void | SkillErrorResponseV2>({
+        path: `/v2/skill/external_id/${externalId}`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * @description Returns subcategories with shared `limit` / `offset` pagination and `sortBy` / `sortDirection` sorting. Filterable via `filter`.
+     *
+     * @tags Core Data:Subcategory
+     * @name GetSubcategoriesV2
+     * @summary List subcategories
+     * @request GET:/v2/subcategory
+     * @secure
+     * @response `200` `SubcategoryListResponseV2` Paginated list of subcategories
+     * @response `400` `SubcategoryErrorResponseV2` Bad request — invalid filter expression
+     * @response `403` `void` Forbidden — caller lacks subcategory:full_read
+     * @response `500` `void` Server error
+     */
+    getSubcategoriesV2: (
+      query?: {
+        /**
+         * Maximum number of items to return. If not specified, returns 100 results.
+         * @min 1
+         * @max 1000
+         * @default 100
+         */
+        limit?: number;
+        /**
+         * Number of items to skip (for pagination)
+         * @min 0
+         * @default 0
+         */
+        offset?: number;
+        /**
+         * Field to sort results by
+         * @default "createdAt"
+         */
+        sortBy?: "createdAt" | "updatedAt" | "name";
+        /**
+         * Sort direction (ascending or descending)
+         * @default "desc"
+         */
+        sortDirection?: "asc" | "desc";
+        /**
+         * Advanced filter expression, provided as a JSON string.
+         *
+         * Supported filter fields:
+         * - id (UUID field)
+         * - name, subcategoryType (string fields)
+         * - searchText (case-insensitive substring match on name)
+         * - hourReportingOnly, confidential, fullTimeOnly (boolean fields)
+         * - createdAt, updatedAt (timestamp fields)
+         *
+         * Supported operators: in, equals, not_equals, contains, not_contains,
+         * starts_with, ends_with, is_empty, is_not_empty, greater_than,
+         * less_than, greater_than_equal, less_than_equal, between.
+         *
+         * Logical operators: and, or.
+         * @example "{"hourReportingOnly":{"equals":true}}"
+         */
+        filter?: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<
+        SubcategoryListResponseV2,
+        SubcategoryErrorResponseV2 | void
+      >({
+        path: `/v2/subcategory`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:Subcategory
+     * @name CreateSubcategoryV2
+     * @summary Create a subcategory
+     * @request POST:/v2/subcategory
+     * @secure
+     * @response `201` `SubcategoryV2` Subcategory created
+     * @response `400` `SubcategoryErrorResponseV2` Bad request — invalid input
+     * @response `403` `void` Forbidden — caller lacks subcategory:full_write
+     * @response `409` `SubcategoryErrorResponseV2` Conflict — a subcategory with conflicting data already exists
+     * @response `500` `void` Server error
+     */
+    createSubcategoryV2: (
+      data: SubcategoryCreateRequestV2,
+      params: RequestParams = {},
+    ) =>
+      this.request<SubcategoryV2, SubcategoryErrorResponseV2 | void>({
+        path: `/v2/subcategory`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:Subcategory
+     * @name GetSubcategoryByIdV2
+     * @summary Get a subcategory by ID
+     * @request GET:/v2/subcategory/id/{id}
+     * @secure
+     * @response `200` `SubcategoryV2` Subcategory found
+     * @response `403` `void` Forbidden — caller lacks subcategory:full_read
+     * @response `404` `void` Subcategory not found
+     * @response `500` `void` Server error
+     */
+    getSubcategoryByIdV2: (id: string, params: RequestParams = {}) =>
+      this.request<SubcategoryV2, void>({
+        path: `/v2/subcategory/id/${id}`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Updates a subcategory. Only provided fields are changed. `description` and `subcategoryType` follow tri-state PATCH semantics: omitted keeps the existing value, `null` clears it, a value sets it. Boolean fields are updated only when present. `archivedAt` is read-only and cannot be set through this endpoint.
+     *
+     * @tags Core Data:Subcategory
+     * @name UpdateSubcategoryByIdV2
+     * @summary Update a subcategory by ID
+     * @request PATCH:/v2/subcategory/id/{id}
+     * @secure
+     * @response `200` `SubcategoryV2` Subcategory updated
+     * @response `400` `SubcategoryErrorResponseV2` Bad request — invalid input
+     * @response `403` `void` Forbidden — caller lacks subcategory:full_write
+     * @response `404` `void` Subcategory not found
+     * @response `409` `SubcategoryErrorResponseV2` Conflict — a subcategory with conflicting data already exists
+     * @response `500` `void` Server error
+     */
+    updateSubcategoryByIdV2: (
+      id: string,
+      data: SubcategoryUpdateRequestV2,
+      params: RequestParams = {},
+    ) =>
+      this.request<SubcategoryV2, SubcategoryErrorResponseV2 | void>({
+        path: `/v2/subcategory/id/${id}`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Hard-deletes a subcategory. Fails with `409 Conflict` when the subcategory is still referenced by other records.
+     *
+     * @tags Core Data:Subcategory
+     * @name DeleteSubcategoryByIdV2
+     * @summary Delete a subcategory by ID
+     * @request DELETE:/v2/subcategory/id/{id}
+     * @secure
+     * @response `204` `void` Subcategory deleted
+     * @response `403` `void` Forbidden — caller lacks subcategory:full_write
+     * @response `404` `void` Subcategory not found
+     * @response `409` `SubcategoryErrorResponseV2` Conflict — subcategory is referenced and cannot be deleted
+     * @response `500` `void` Server error
+     */
+    deleteSubcategoryByIdV2: (id: string, params: RequestParams = {}) =>
+      this.request<void, void | SubcategoryErrorResponseV2>({
+        path: `/v2/subcategory/id/${id}`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * @description Returns tasks with shared `limit` / `offset` pagination and `sortBy` / `sortDirection` sorting. Filterable via `filter`.
+     *
+     * @tags Core Data:Task
+     * @name GetTasksV2
+     * @summary List tasks
+     * @request GET:/v2/task
+     * @secure
+     * @response `200` `TaskListResponseV2` Paginated list of tasks
+     * @response `400` `TaskErrorResponseV2` Bad request — invalid filter expression
+     * @response `403` `void` Forbidden — caller lacks task:full_read
+     * @response `500` `void` Server error
+     */
+    getTasksV2: (
+      query?: {
+        /**
+         * Maximum number of items to return. If not specified, returns 100 results.
+         * @min 1
+         * @max 1000
+         * @default 100
+         */
+        limit?: number;
+        /**
+         * Number of items to skip (for pagination)
+         * @min 0
+         * @default 0
+         */
+        offset?: number;
+        /**
+         * Field to sort results by
+         * @default "createdAt"
+         */
+        sortBy?: "createdAt" | "updatedAt" | "name";
+        /**
+         * Sort direction (ascending or descending)
+         * @default "desc"
+         */
+        sortDirection?: "asc" | "desc";
+        /**
+         * Advanced filter expression, provided as a JSON string.
+         *
+         * Supported filter fields:
+         * - id (UUID field)
+         * - projectId, parentTaskId (UUID fields; support is_empty /
+         *   is_not_empty to list global templates where projectId IS NULL)
+         * - name, externalId, commercialModel, taskProductExternalId (string
+         *   fields)
+         * - billable, active, defaultTemplate (boolean fields)
+         * - searchText (case-insensitive substring match on name)
+         * - createdAt, updatedAt (timestamp fields)
+         *
+         * Supported operators: in, equals, not_equals, contains, not_contains,
+         * starts_with, ends_with, is_empty, is_not_empty, greater_than,
+         * less_than, greater_than_equal, less_than_equal, between.
+         *
+         * Logical operators: and, or.
+         * @example "{"projectId":{"is_empty":true}}"
+         */
+        filter?: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<TaskListResponseV2, TaskErrorResponseV2 | void>({
+        path: `/v2/task`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:Task
+     * @name CreateTaskV2
+     * @summary Create a task
+     * @request POST:/v2/task
+     * @secure
+     * @response `201` `TaskV2` Task created
+     * @response `400` `TaskErrorResponseV2` Bad request — invalid input
+     * @response `403` `void` Forbidden — caller lacks task:full_write
+     * @response `409` `TaskErrorResponseV2` Conflict — a task with conflicting data already exists
+     * @response `500` `void` Server error
+     */
+    createTaskV2: (data: TaskCreateRequestV2, params: RequestParams = {}) =>
+      this.request<TaskV2, TaskErrorResponseV2 | void>({
+        path: `/v2/task`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Core Data:Task
+     * @name GetTaskByIdV2
+     * @summary Get a task by ID
+     * @request GET:/v2/task/id/{id}
+     * @secure
+     * @response `200` `TaskV2` Task found
+     * @response `403` `void` Forbidden — caller lacks task:full_read
+     * @response `404` `void` Task not found
+     * @response `500` `void` Server error
+     */
+    getTaskByIdV2: (id: string, params: RequestParams = {}) =>
+      this.request<TaskV2, void>({
+        path: `/v2/task/id/${id}`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Updates a task. Only provided fields are changed. `description`, `projectId`, `parentTaskId`, `commercialModel`, `externalId` and `taskProductExternalId` follow tri-state PATCH semantics: omitted keeps the existing value, `null` clears it, a value sets it.
+     *
+     * @tags Core Data:Task
+     * @name UpdateTaskByIdV2
+     * @summary Update a task by ID
+     * @request PATCH:/v2/task/id/{id}
+     * @secure
+     * @response `200` `TaskV2` Task updated
+     * @response `400` `TaskErrorResponseV2` Bad request — invalid input
+     * @response `403` `void` Forbidden — caller lacks task:full_write
+     * @response `404` `void` Task not found
+     * @response `409` `TaskErrorResponseV2` Conflict — a task with conflicting data already exists
+     * @response `500` `void` Server error
+     */
+    updateTaskByIdV2: (
+      id: string,
+      data: TaskUpdateRequestV2,
+      params: RequestParams = {},
+    ) =>
+      this.request<TaskV2, TaskErrorResponseV2 | void>({
+        path: `/v2/task/id/${id}`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Deletes a task. Fails with `409 Conflict` when the task is still referenced by other records (e.g. time entries or price list items).
+     *
+     * @tags Core Data:Task
+     * @name DeleteTaskByIdV2
+     * @summary Delete a task by ID
+     * @request DELETE:/v2/task/id/{id}
+     * @secure
+     * @response `204` `void` Task deleted
+     * @response `403` `void` Forbidden — caller lacks task:full_write
+     * @response `404` `void` Task not found
+     * @response `409` `TaskErrorResponseV2` Conflict — task is referenced and cannot be deleted
+     * @response `500` `void` Server error
+     */
+    deleteTaskByIdV2: (id: string, params: RequestParams = {}) =>
+      this.request<void, void | TaskErrorResponseV2>({
+        path: `/v2/task/id/${id}`,
+        method: "DELETE",
+        secure: true,
         ...params,
       }),
 
@@ -26400,12 +31798,12 @@ export class Api<
   };
   v3 = {
     /**
- * No description
+ * @description Returns a paginated, sortable list of companies the caller is permitted to read. Use the `filter` query parameter to narrow by external ID, status, country, manager, offering, skill, or free-text search.
  *
  * @tags Core Data:Companies
- * @name GetCompanies
+ * @name ListCompany
  * @summary List companies
- * @request GET:/v3/companies
+ * @request GET:/v3/company
  * @secure
  * @response `200` `{
     data: (CompanyResponse)[],
@@ -26417,11 +31815,20 @@ export class Api<
  * @response `403` `Error`
  * @response `500` `Error`
  */
-    getCompanies: (
+    listCompany: (
       query?: {
-        /** @default 100 */
+        /**
+         * Maximum number of items to return. If not specified, returns 100 results.
+         * @min 1
+         * @max 1000
+         * @default 100
+         */
         limit?: number;
-        /** @default 0 */
+        /**
+         * Number of items to skip (for pagination)
+         * @min 0
+         * @default 0
+         */
         offset?: number;
         /**
          * Field to sort by. `companyType` sorts by company type (joins
@@ -26468,7 +31875,7 @@ export class Api<
         },
         Error
       >({
-        path: `/v3/companies`,
+        path: `/v3/company`,
         method: "GET",
         query: query,
         secure: true,
@@ -26477,12 +31884,12 @@ export class Api<
       }),
 
     /**
-     * No description
+     * @description Creates a new company. `name` and `companyType` are required; all other fields are optional. Supply `externalId` to make the company addressable via `/v3/company/external_id/{external_id}`. Returns the created company, including its server-assigned `id`.
      *
      * @tags Core Data:Companies
      * @name CreateCompany
      * @summary Create a new company
-     * @request POST:/v3/companies
+     * @request POST:/v3/company
      * @secure
      * @response `201` `CompanyResponse` Company created successfully
      * @response `400` `Error`
@@ -26493,7 +31900,7 @@ export class Api<
      */
     createCompany: (data: CompanyCreateRequest, params: RequestParams = {}) =>
       this.request<CompanyResponse, Error>({
-        path: `/v3/companies`,
+        path: `/v3/company`,
         method: "POST",
         body: data,
         secure: true,
@@ -26503,12 +31910,12 @@ export class Api<
       }),
 
     /**
-     * No description
+     * @description Returns a single company by its server-assigned UUID. Returns 404 if the company does not exist or the caller lacks read scope for it. Write-access-gated fields (status, size, countryId, location, businessId, taxCode, internalNotes, skills, externalLinks) are only present for callers with write scope on the row.
      *
      * @tags Core Data:Companies
-     * @name GetCompanyById
+     * @name GetCompany
      * @summary Get company by ID
-     * @request GET:/v3/companies/{id}
+     * @request GET:/v3/company/{company_id}
      * @secure
      * @response `200` `CompanyResponse` Company details
      * @response `401` `Error`
@@ -26516,9 +31923,9 @@ export class Api<
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    getCompanyById: (id: string, params: RequestParams = {}) =>
+    getCompany: (companyId: string, params: RequestParams = {}) =>
       this.request<CompanyResponse, Error>({
-        path: `/v3/companies/${id}`,
+        path: `/v3/company/${companyId}`,
         method: "GET",
         secure: true,
         format: "json",
@@ -26526,12 +31933,12 @@ export class Api<
       }),
 
     /**
-     * No description
+     * @description Partially updates a company. PATCH semantics: omitted properties are left unchanged; nullable properties may be cleared by sending `null`. Returns the updated company.
      *
      * @tags Core Data:Companies
-     * @name UpdateCompanyById
+     * @name UpdateCompany
      * @summary Update company
-     * @request PATCH:/v3/companies/{id}
+     * @request PATCH:/v3/company/{company_id}
      * @secure
      * @response `200` `CompanyResponse` Company updated successfully
      * @response `400` `Error`
@@ -26541,13 +31948,13 @@ export class Api<
      * @response `409` `Error`
      * @response `500` `Error`
      */
-    updateCompanyById: (
-      id: string,
+    updateCompany: (
+      companyId: string,
       data: CompanyUpdateRequest,
       params: RequestParams = {},
     ) =>
       this.request<CompanyResponse, Error>({
-        path: `/v3/companies/${id}`,
+        path: `/v3/company/${companyId}`,
         method: "PATCH",
         body: data,
         secure: true,
@@ -26557,47 +31964,45 @@ export class Api<
       }),
 
     /**
-     * No description
+     * @description Deletes a company along with its managers, members, offerings, skills, and external links. Returns 404 if the company is not visible to the caller so existence is not leaked to callers without write scope.
      *
      * @tags Core Data:Companies
-     * @name DeleteCompanyById
+     * @name DeleteCompany
      * @summary Delete company
-     * @request DELETE:/v3/companies/{id}
+     * @request DELETE:/v3/company/{company_id}
      * @secure
      * @response `204` `void` Company deleted successfully
-     * @response `400` `Error`
      * @response `401` `Error`
      * @response `403` `Error`
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    deleteCompanyById: (id: string, params: RequestParams = {}) =>
+    deleteCompany: (companyId: string, params: RequestParams = {}) =>
       this.request<void, Error>({
-        path: `/v3/companies/${id}`,
+        path: `/v3/company/${companyId}`,
         method: "DELETE",
         secure: true,
         ...params,
       }),
 
     /**
-     * No description
+     * @description Looks up a company by its caller-supplied `externalId`. Returns 404 if no company matches; returns 422 with a list of matching IDs if more than one company shares the external ID — in that case, fetch by `/v3/company/{company_id}` to disambiguate.
      *
      * @tags Core Data:Companies
      * @name GetCompanyByExternalId
      * @summary Get company by external ID
-     * @request GET:/v3/companies/external_id/{external_id}
+     * @request GET:/v3/company/external_id/{external_id}
      * @secure
      * @response `200` `CompanyResponse` Company details
-     * @response `400` `Error`
      * @response `401` `Error`
      * @response `403` `Error`
      * @response `404` `Error`
-     * @response `409` `Error`
+     * @response `422` `AmbiguousExternalIdResponse` More than one company shares this external ID. The request cannot be resolved unambiguously; use the returned `matches` to fetch the desired company by its `id`.
      * @response `500` `Error`
      */
     getCompanyByExternalId: (externalId: string, params: RequestParams = {}) =>
-      this.request<CompanyResponse, Error>({
-        path: `/v3/companies/external_id/${externalId}`,
+      this.request<CompanyResponse, Error | AmbiguousExternalIdResponse>({
+        path: `/v3/company/external_id/${externalId}`,
         method: "GET",
         secure: true,
         format: "json",
@@ -26605,12 +32010,12 @@ export class Api<
       }),
 
     /**
-     * No description
+     * @description Partially updates a company addressed by its caller-supplied `externalId`. PATCH semantics match `PATCH /v3/company/{company_id}`. Returns 422 with a list of matching IDs if more than one company shares the external ID — in that case, update by `/v3/company/{company_id}` to disambiguate.
      *
      * @tags Core Data:Companies
      * @name UpdateCompanyByExternalId
      * @summary Update company by external ID
-     * @request PATCH:/v3/companies/external_id/{external_id}
+     * @request PATCH:/v3/company/external_id/{external_id}
      * @secure
      * @response `200` `CompanyResponse` Company updated successfully
      * @response `400` `Error`
@@ -26618,6 +32023,7 @@ export class Api<
      * @response `403` `Error`
      * @response `404` `Error`
      * @response `409` `Error`
+     * @response `422` `AmbiguousExternalIdResponse` More than one company shares this external ID. The request cannot be resolved unambiguously; use the returned `matches` to update the desired company via `/v3/company/{company_id}`.
      * @response `500` `Error`
      */
     updateCompanyByExternalId: (
@@ -26625,8 +32031,8 @@ export class Api<
       data: CompanyUpdateRequest,
       params: RequestParams = {},
     ) =>
-      this.request<CompanyResponse, Error>({
-        path: `/v3/companies/external_id/${externalId}`,
+      this.request<CompanyResponse, Error | AmbiguousExternalIdResponse>({
+        path: `/v3/company/external_id/${externalId}`,
         method: "PATCH",
         body: data,
         secure: true,
@@ -26636,39 +32042,38 @@ export class Api<
       }),
 
     /**
-     * No description
+     * @description Deletes a company addressed by its caller-supplied `externalId`. Returns 422 with a list of matching IDs if more than one company shares the external ID — in that case, delete by `/v3/company/{company_id}` to disambiguate.
      *
      * @tags Core Data:Companies
      * @name DeleteCompanyByExternalId
      * @summary Delete company by external ID
-     * @request DELETE:/v3/companies/external_id/{external_id}
+     * @request DELETE:/v3/company/external_id/{external_id}
      * @secure
      * @response `204` `void` Company deleted successfully
-     * @response `400` `Error`
      * @response `401` `Error`
      * @response `403` `Error`
      * @response `404` `Error`
-     * @response `409` `Error`
+     * @response `422` `AmbiguousExternalIdResponse` More than one company shares this external ID. The request cannot be resolved unambiguously; use the returned `matches` to delete the desired company via `/v3/company/{company_id}`.
      * @response `500` `Error`
      */
     deleteCompanyByExternalId: (
       externalId: string,
       params: RequestParams = {},
     ) =>
-      this.request<void, Error>({
-        path: `/v3/companies/external_id/${externalId}`,
+      this.request<void, Error | AmbiguousExternalIdResponse>({
+        path: `/v3/company/external_id/${externalId}`,
         method: "DELETE",
         secure: true,
         ...params,
       }),
 
     /**
-     * No description
+     * @description Returns the managers assigned to a company, paginated. Each manager row carries the employee, position, and audit timestamps. To attach a manager use `POST` on this endpoint.
      *
      * @tags Core Data:Companies
-     * @name GetCompanyManagers
+     * @name ListCompanyManager
      * @summary List company managers
-     * @request GET:/v3/companies/{id}/managers
+     * @request GET:/v3/company/{company_id}/manager
      * @secure
      * @response `200` `CompanyManagerListResponse` List of company managers
      * @response `401` `Error`
@@ -26676,13 +32081,14 @@ export class Api<
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    getCompanyManagers: (
-      id: string,
+    listCompanyManager: (
+      companyId: string,
       query?: {
         /**
-         * Maximum number of items to return. If not specified, returns all results.
+         * Maximum number of items to return. If not specified, returns 100 results.
          * @min 1
          * @max 1000
+         * @default 100
          */
         limit?: number;
         /**
@@ -26695,7 +32101,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<CompanyManagerListResponse, Error>({
-        path: `/v3/companies/${id}/managers`,
+        path: `/v3/company/${companyId}/manager`,
         method: "GET",
         query: query,
         secure: true,
@@ -26704,12 +32110,12 @@ export class Api<
       }),
 
     /**
-     * No description
+     * @description Assigns an employee as manager of the company. `positionId` is optional and defaults to the system "Manager" position. Returns 409 if the employee is already a manager of this company.
      *
      * @tags Core Data:Companies
      * @name AddCompanyManager
      * @summary Add company manager
-     * @request POST:/v3/companies/{id}/managers
+     * @request POST:/v3/company/{company_id}/manager
      * @secure
      * @response `201` `CompanyManagerResponse` Manager added successfully
      * @response `400` `Error`
@@ -26720,12 +32126,12 @@ export class Api<
      * @response `500` `Error`
      */
     addCompanyManager: (
-      id: string,
+      companyId: string,
       data: ManagerCreateRequest,
       params: RequestParams = {},
     ) =>
       this.request<CompanyManagerResponse, Error>({
-        path: `/v3/companies/${id}/managers`,
+        path: `/v3/company/${companyId}/manager`,
         method: "POST",
         body: data,
         secure: true,
@@ -26735,12 +32141,12 @@ export class Api<
       }),
 
     /**
-     * No description
+     * @description Updates the position held by an existing manager record. The underlying employee cannot be changed — remove and re-add to switch the employee.
      *
      * @tags Core Data:Companies
      * @name UpdateCompanyManager
      * @summary Update company manager
-     * @request PATCH:/v3/companies/{id}/managers/{managerId}
+     * @request PATCH:/v3/company/{company_id}/manager/{manager_id}
      * @secure
      * @response `200` `CompanyManagerResponse` Manager updated successfully
      * @response `400` `Error`
@@ -26751,13 +32157,13 @@ export class Api<
      * @response `500` `Error`
      */
     updateCompanyManager: (
-      id: string,
+      companyId: string,
       managerId: string,
       data: ManagerUpdateRequest,
       params: RequestParams = {},
     ) =>
       this.request<CompanyManagerResponse, Error>({
-        path: `/v3/companies/${id}/managers/${managerId}`,
+        path: `/v3/company/${companyId}/manager/${managerId}`,
         method: "PATCH",
         body: data,
         secure: true,
@@ -26767,12 +32173,12 @@ export class Api<
       }),
 
     /**
-     * No description
+     * @description Removes a manager assignment. The underlying employee is not affected.
      *
      * @tags Core Data:Companies
      * @name RemoveCompanyManager
      * @summary Remove company manager
-     * @request DELETE:/v3/companies/{id}/managers/{managerId}
+     * @request DELETE:/v3/company/{company_id}/manager/{manager_id}
      * @secure
      * @response `204` `void` Manager removed successfully
      * @response `401` `Error`
@@ -26781,24 +32187,24 @@ export class Api<
      * @response `500` `Error`
      */
     removeCompanyManager: (
-      id: string,
+      companyId: string,
       managerId: string,
       params: RequestParams = {},
     ) =>
       this.request<void, Error>({
-        path: `/v3/companies/${id}/managers/${managerId}`,
+        path: `/v3/company/${companyId}/manager/${managerId}`,
         method: "DELETE",
         secure: true,
         ...params,
       }),
 
     /**
-     * No description
+     * @description Returns the employees who are members of this company, paginated. Membership is independent of the employee's primary company assignment.
      *
      * @tags Core Data:Companies
-     * @name GetCompanyMembers
+     * @name ListCompanyMember
      * @summary List company members
-     * @request GET:/v3/companies/{id}/members
+     * @request GET:/v3/company/{company_id}/member
      * @secure
      * @response `200` `CompanyMemberListResponse` List of company members
      * @response `401` `Error`
@@ -26806,13 +32212,14 @@ export class Api<
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    getCompanyMembers: (
-      id: string,
+    listCompanyMember: (
+      companyId: string,
       query?: {
         /**
-         * Maximum number of items to return. If not specified, returns all results.
+         * Maximum number of items to return. If not specified, returns 100 results.
          * @min 1
          * @max 1000
+         * @default 100
          */
         limit?: number;
         /**
@@ -26825,7 +32232,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<CompanyMemberListResponse, Error>({
-        path: `/v3/companies/${id}/members`,
+        path: `/v3/company/${companyId}/member`,
         method: "GET",
         query: query,
         secure: true,
@@ -26834,12 +32241,12 @@ export class Api<
       }),
 
     /**
-     * No description
+     * @description Adds the supplied employees as members of the company. Employees that are already members are silently skipped; only the newly added members are returned in the response.
      *
      * @tags Core Data:Companies
-     * @name AddCompanyMembers
+     * @name AddCompanyMember
      * @summary Add company members
-     * @request POST:/v3/companies/{id}/members
+     * @request POST:/v3/company/{company_id}/member
      * @secure
      * @response `201` `AddedMembersResponse` Newly added members
      * @response `400` `Error`
@@ -26849,13 +32256,13 @@ export class Api<
      * @response `409` `Error`
      * @response `500` `Error`
      */
-    addCompanyMembers: (
-      id: string,
+    addCompanyMember: (
+      companyId: string,
       data: MembersCreateRequest,
       params: RequestParams = {},
     ) =>
       this.request<AddedMembersResponse, Error>({
-        path: `/v3/companies/${id}/members`,
+        path: `/v3/company/${companyId}/member`,
         method: "POST",
         body: data,
         secure: true,
@@ -26865,12 +32272,12 @@ export class Api<
       }),
 
     /**
-     * No description
+     * @description Replaces the full set of company members with the supplied employee list. Members not present in the payload are removed; new entries are added; existing entries are kept. Returns the resulting list.
      *
      * @tags Core Data:Companies
-     * @name SyncCompanyMembers
+     * @name ReplaceCompanyMember
      * @summary Replace all company members
-     * @request PUT:/v3/companies/{id}/members
+     * @request PUT:/v3/company/{company_id}/member
      * @secure
      * @response `200` `CompanyMemberListResponse` Members synced successfully
      * @response `400` `Error`
@@ -26879,13 +32286,13 @@ export class Api<
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    syncCompanyMembers: (
-      id: string,
+    replaceCompanyMember: (
+      companyId: string,
       data: MembersCreateRequest,
       params: RequestParams = {},
     ) =>
       this.request<CompanyMemberListResponse, Error>({
-        path: `/v3/companies/${id}/members`,
+        path: `/v3/company/${companyId}/member`,
         method: "PUT",
         body: data,
         secure: true,
@@ -26895,12 +32302,12 @@ export class Api<
       }),
 
     /**
-     * No description
+     * @description Removes an employee from the company's members. The employee itself is not affected.
      *
      * @tags Core Data:Companies
      * @name RemoveCompanyMember
      * @summary Remove company member
-     * @request DELETE:/v3/companies/{id}/members/{memberId}
+     * @request DELETE:/v3/company/{company_id}/member/{member_id}
      * @secure
      * @response `204` `void` Member removed successfully
      * @response `401` `Error`
@@ -26909,12 +32316,12 @@ export class Api<
      * @response `500` `Error`
      */
     removeCompanyMember: (
-      id: string,
+      companyId: string,
       memberId: string,
       params: RequestParams = {},
     ) =>
       this.request<void, Error>({
-        path: `/v3/companies/${id}/members/${memberId}`,
+        path: `/v3/company/${companyId}/member/${memberId}`,
         method: "DELETE",
         secure: true,
         ...params,
@@ -26924,9 +32331,9 @@ export class Api<
      * @description Returns a paginated, sortable list of employees whose primary membership is the given company (Employee.companyId). Each row is denormalized with the employee's name, title, seniority, primary team, office, and current business country. **Permissions**: Caller must have read scope on the Company organization unit, AND read scope on the `employee` concept. Results are filtered to the employees the caller is permitted to see.
      *
      * @tags Core Data:Companies
-     * @name GetCompanyEmployees
+     * @name ListCompanyEmployee
      * @summary List company employees
-     * @request GET:/v3/companies/{id}/employees
+     * @request GET:/v3/company/{company_id}/employee
      * @secure
      * @response `200` `CompanyEmployeeListResponse` List of company employees
      * @response `400` `Error`
@@ -26935,13 +32342,14 @@ export class Api<
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    getCompanyEmployees: (
-      id: string,
+    listCompanyEmployee: (
+      companyId: string,
       query?: {
         /**
-         * Maximum number of items to return. If not specified, returns all results.
+         * Maximum number of items to return. If not specified, returns 100 results.
          * @min 1
          * @max 1000
+         * @default 100
          */
         limit?: number;
         /**
@@ -26964,7 +32372,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<CompanyEmployeeListResponse, Error>({
-        path: `/v3/companies/${id}/employees`,
+        path: `/v3/company/${companyId}/employee`,
         method: "GET",
         query: query,
         secure: true,
@@ -26973,12 +32381,12 @@ export class Api<
       }),
 
     /**
-     * No description
+     * @description Returns the offerings attached to this company, paginated. Use `POST` to attach an offering and `DELETE` to detach one.
      *
      * @tags Core Data:Companies
-     * @name GetCompanyOfferings
+     * @name ListCompanyOffering
      * @summary List company offerings
-     * @request GET:/v3/companies/{id}/offerings
+     * @request GET:/v3/company/{company_id}/offering
      * @secure
      * @response `200` `CompanyOfferingListResponse` List of company offerings
      * @response `401` `Error`
@@ -26986,13 +32394,14 @@ export class Api<
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    getCompanyOfferings: (
-      id: string,
+    listCompanyOffering: (
+      companyId: string,
       query?: {
         /**
-         * Maximum number of items to return. If not specified, returns all results.
+         * Maximum number of items to return. If not specified, returns 100 results.
          * @min 1
          * @max 1000
+         * @default 100
          */
         limit?: number;
         /**
@@ -27005,7 +32414,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<CompanyOfferingListResponse, Error>({
-        path: `/v3/companies/${id}/offerings`,
+        path: `/v3/company/${companyId}/offering`,
         method: "GET",
         query: query,
         secure: true,
@@ -27014,12 +32423,12 @@ export class Api<
       }),
 
     /**
-     * No description
+     * @description Attaches the supplied offerings to the company. Offerings already attached are silently skipped; only the newly attached offerings are returned.
      *
      * @tags Core Data:Companies
-     * @name AddCompanyOfferings
+     * @name AddCompanyOffering
      * @summary Add company offerings
-     * @request POST:/v3/companies/{id}/offerings
+     * @request POST:/v3/company/{company_id}/offering
      * @secure
      * @response `201` `AddedOfferingsResponse` Newly added offerings
      * @response `400` `Error`
@@ -27029,13 +32438,13 @@ export class Api<
      * @response `409` `Error`
      * @response `500` `Error`
      */
-    addCompanyOfferings: (
-      id: string,
+    addCompanyOffering: (
+      companyId: string,
       data: OfferingsCreateRequest,
       params: RequestParams = {},
     ) =>
       this.request<AddedOfferingsResponse, Error>({
-        path: `/v3/companies/${id}/offerings`,
+        path: `/v3/company/${companyId}/offering`,
         method: "POST",
         body: data,
         secure: true,
@@ -27045,12 +32454,12 @@ export class Api<
       }),
 
     /**
-     * No description
+     * @description Replaces the full set of offerings attached to the company. Offerings missing from the payload are detached; new ones are attached. Returns the resulting list.
      *
      * @tags Core Data:Companies
-     * @name SyncCompanyOfferings
+     * @name ReplaceCompanyOffering
      * @summary Replace all company offerings
-     * @request PUT:/v3/companies/{id}/offerings
+     * @request PUT:/v3/company/{company_id}/offering
      * @secure
      * @response `200` `CompanyOfferingListResponse` Offerings synced successfully
      * @response `400` `Error`
@@ -27059,13 +32468,13 @@ export class Api<
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    syncCompanyOfferings: (
-      id: string,
+    replaceCompanyOffering: (
+      companyId: string,
       data: OfferingsCreateRequest,
       params: RequestParams = {},
     ) =>
       this.request<CompanyOfferingListResponse, Error>({
-        path: `/v3/companies/${id}/offerings`,
+        path: `/v3/company/${companyId}/offering`,
         method: "PUT",
         body: data,
         secure: true,
@@ -27075,12 +32484,12 @@ export class Api<
       }),
 
     /**
-     * No description
+     * @description Detaches an offering from the company.
      *
      * @tags Core Data:Companies
      * @name RemoveCompanyOffering
      * @summary Remove company offering
-     * @request DELETE:/v3/companies/{id}/offerings/{offeringId}
+     * @request DELETE:/v3/company/{company_id}/offering/{offering_id}
      * @secure
      * @response `204` `void` Offering removed successfully
      * @response `401` `Error`
@@ -27089,24 +32498,24 @@ export class Api<
      * @response `500` `Error`
      */
     removeCompanyOffering: (
-      id: string,
+      companyId: string,
       offeringId: string,
       params: RequestParams = {},
     ) =>
       this.request<void, Error>({
-        path: `/v3/companies/${id}/offerings/${offeringId}`,
+        path: `/v3/company/${companyId}/offering/${offeringId}`,
         method: "DELETE",
         secure: true,
         ...params,
       }),
 
     /**
-     * No description
+     * @description Returns the skills attached to the company, paginated. Skills are only readable by callers with write scope on the company.
      *
      * @tags Core Data:Companies
-     * @name GetCompanySkills
+     * @name ListCompanySkill
      * @summary List company skills
-     * @request GET:/v3/companies/{id}/skills
+     * @request GET:/v3/company/{company_id}/skill
      * @secure
      * @response `200` `CompanySkillsListResponse` List of skills attached to the company
      * @response `401` `Error`
@@ -27114,13 +32523,14 @@ export class Api<
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    getCompanySkills: (
-      id: string,
+    listCompanySkill: (
+      companyId: string,
       query?: {
         /**
-         * Maximum number of items to return. If not specified, returns all results.
+         * Maximum number of items to return. If not specified, returns 100 results.
          * @min 1
          * @max 1000
+         * @default 100
          */
         limit?: number;
         /**
@@ -27133,7 +32543,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<CompanySkillsListResponse, Error>({
-        path: `/v3/companies/${id}/skills`,
+        path: `/v3/company/${companyId}/skill`,
         method: "GET",
         query: query,
         secure: true,
@@ -27142,12 +32552,12 @@ export class Api<
       }),
 
     /**
-     * No description
+     * @description Attaches a skill to the company. Returns the attached skill reference. Skills already attached are returned unchanged.
      *
      * @tags Core Data:Companies
      * @name AddCompanySkill
      * @summary Add a skill to a company
-     * @request POST:/v3/companies/{id}/skills
+     * @request POST:/v3/company/{company_id}/skill
      * @secure
      * @response `201` `CompanySkillReference` Skill added successfully
      * @response `400` `Error`
@@ -27157,12 +32567,12 @@ export class Api<
      * @response `500` `Error`
      */
     addCompanySkill: (
-      id: string,
+      companyId: string,
       data: CompanySkillCreateRequest,
       params: RequestParams = {},
     ) =>
       this.request<CompanySkillReference, Error>({
-        path: `/v3/companies/${id}/skills`,
+        path: `/v3/company/${companyId}/skill`,
         method: "POST",
         body: data,
         secure: true,
@@ -27172,12 +32582,12 @@ export class Api<
       }),
 
     /**
-     * No description
+     * @description Replaces the full set of skills attached to the company. Skills missing from the payload are detached; new ones are attached. Returns the resulting list.
      *
      * @tags Core Data:Companies
-     * @name ReplaceCompanySkills
+     * @name ReplaceCompanySkill
      * @summary Replace the full set of skills attached to a company
-     * @request PUT:/v3/companies/{id}/skills
+     * @request PUT:/v3/company/{company_id}/skill
      * @secure
      * @response `200` `CompanySkillsListResponse` Resulting list of skills
      * @response `400` `Error`
@@ -27186,13 +32596,13 @@ export class Api<
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    replaceCompanySkills: (
-      id: string,
+    replaceCompanySkill: (
+      companyId: string,
       data: CompanySkillsReplaceRequest,
       params: RequestParams = {},
     ) =>
       this.request<CompanySkillsListResponse, Error>({
-        path: `/v3/companies/${id}/skills`,
+        path: `/v3/company/${companyId}/skill`,
         method: "PUT",
         body: data,
         secure: true,
@@ -27202,12 +32612,12 @@ export class Api<
       }),
 
     /**
-     * No description
+     * @description Detaches a skill from the company.
      *
      * @tags Core Data:Companies
      * @name RemoveCompanySkill
      * @summary Remove a skill from a company
-     * @request DELETE:/v3/companies/{id}/skills/{skillId}
+     * @request DELETE:/v3/company/{company_id}/skill/{skill_id}
      * @secure
      * @response `204` `void` Skill removed successfully
      * @response `401` `Error`
@@ -27216,24 +32626,24 @@ export class Api<
      * @response `500` `Error`
      */
     removeCompanySkill: (
-      id: string,
+      companyId: string,
       skillId: string,
       params: RequestParams = {},
     ) =>
       this.request<void, Error>({
-        path: `/v3/companies/${id}/skills/${skillId}`,
+        path: `/v3/company/${companyId}/skill/${skillId}`,
         method: "DELETE",
         secure: true,
         ...params,
       }),
 
     /**
-     * No description
+     * @description Returns the external links attached to the company, paginated. External links are only readable by callers with write scope on the company.
      *
      * @tags Core Data:Companies
-     * @name GetCompanyExternalLinks
+     * @name ListCompanyExternalLink
      * @summary List company external links
-     * @request GET:/v3/companies/{id}/external-links
+     * @request GET:/v3/company/{company_id}/external_link
      * @secure
      * @response `200` `ExternalLinkListResponse` List of external links attached to the company
      * @response `401` `Error`
@@ -27241,13 +32651,14 @@ export class Api<
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    getCompanyExternalLinks: (
-      id: string,
+    listCompanyExternalLink: (
+      companyId: string,
       query?: {
         /**
-         * Maximum number of items to return. If not specified, returns all results.
+         * Maximum number of items to return. If not specified, returns 100 results.
          * @min 1
          * @max 1000
+         * @default 100
          */
         limit?: number;
         /**
@@ -27260,7 +32671,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<ExternalLinkListResponse, Error>({
-        path: `/v3/companies/${id}/external-links`,
+        path: `/v3/company/${companyId}/external_link`,
         method: "GET",
         query: query,
         secure: true,
@@ -27269,12 +32680,12 @@ export class Api<
       }),
 
     /**
-     * No description
+     * @description Attaches a new external link to the company. `url` must use the http or https scheme; other schemes are rejected.
      *
      * @tags Core Data:Companies
      * @name AddCompanyExternalLink
      * @summary Add an external link to a company
-     * @request POST:/v3/companies/{id}/external-links
+     * @request POST:/v3/company/{company_id}/external_link
      * @secure
      * @response `201` `ExternalLinkResponse` External link added successfully
      * @response `400` `Error`
@@ -27284,12 +32695,12 @@ export class Api<
      * @response `500` `Error`
      */
     addCompanyExternalLink: (
-      id: string,
+      companyId: string,
       data: ExternalLinkCreateRequest,
       params: RequestParams = {},
     ) =>
       this.request<ExternalLinkResponse, Error>({
-        path: `/v3/companies/${id}/external-links`,
+        path: `/v3/company/${companyId}/external_link`,
         method: "POST",
         body: data,
         secure: true,
@@ -27299,12 +32710,12 @@ export class Api<
       }),
 
     /**
-     * No description
+     * @description Replaces the full set of external links attached to the company. Items with an `id` matching an existing link are kept and updated in place (preserving `createdAt`); items without `id` are inserted; existing links missing from the payload are deleted.
      *
      * @tags Core Data:Companies
-     * @name ReplaceCompanyExternalLinks
+     * @name ReplaceCompanyExternalLink
      * @summary Replace the full set of external links attached to a company
-     * @request PUT:/v3/companies/{id}/external-links
+     * @request PUT:/v3/company/{company_id}/external_link
      * @secure
      * @response `200` `ExternalLinkListResponse` Resulting list of external links
      * @response `400` `Error`
@@ -27313,13 +32724,13 @@ export class Api<
      * @response `404` `Error`
      * @response `500` `Error`
      */
-    replaceCompanyExternalLinks: (
-      id: string,
+    replaceCompanyExternalLink: (
+      companyId: string,
       data: ExternalLinksReplaceRequest,
       params: RequestParams = {},
     ) =>
       this.request<ExternalLinkListResponse, Error>({
-        path: `/v3/companies/${id}/external-links`,
+        path: `/v3/company/${companyId}/external_link`,
         method: "PUT",
         body: data,
         secure: true,
@@ -27329,12 +32740,12 @@ export class Api<
       }),
 
     /**
-     * No description
+     * @description Partially updates an external link attached to the company. PATCH semantics: omit a property to leave it unchanged; pass `null` on `description` to clear it. `url` and `name` cannot be cleared.
      *
      * @tags Core Data:Companies
      * @name UpdateCompanyExternalLink
      * @summary Update a company external link
-     * @request PATCH:/v3/companies/{id}/external-links/{linkId}
+     * @request PATCH:/v3/company/{company_id}/external_link/{external_link_id}
      * @secure
      * @response `200` `ExternalLinkResponse` External link updated
      * @response `400` `Error`
@@ -27344,13 +32755,13 @@ export class Api<
      * @response `500` `Error`
      */
     updateCompanyExternalLink: (
-      id: string,
-      linkId: string,
+      companyId: string,
+      externalLinkId: string,
       data: ExternalLinkUpdateRequest,
       params: RequestParams = {},
     ) =>
       this.request<ExternalLinkResponse, Error>({
-        path: `/v3/companies/${id}/external-links/${linkId}`,
+        path: `/v3/company/${companyId}/external_link/${externalLinkId}`,
         method: "PATCH",
         body: data,
         secure: true,
@@ -27360,12 +32771,12 @@ export class Api<
       }),
 
     /**
-     * No description
+     * @description Detaches an external link from the company.
      *
      * @tags Core Data:Companies
      * @name RemoveCompanyExternalLink
      * @summary Remove an external link from a company
-     * @request DELETE:/v3/companies/{id}/external-links/{linkId}
+     * @request DELETE:/v3/company/{company_id}/external_link/{external_link_id}
      * @secure
      * @response `204` `void` External link removed successfully
      * @response `401` `Error`
@@ -27374,12 +32785,12 @@ export class Api<
      * @response `500` `Error`
      */
     removeCompanyExternalLink: (
-      id: string,
-      linkId: string,
+      companyId: string,
+      externalLinkId: string,
       params: RequestParams = {},
     ) =>
       this.request<void, Error>({
-        path: `/v3/companies/${id}/external-links/${linkId}`,
+        path: `/v3/company/${companyId}/external_link/${externalLinkId}`,
         method: "DELETE",
         secure: true,
         ...params,
